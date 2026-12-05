@@ -29,3 +29,13 @@ Passwords must never be stored in plain-text files, JSON, source control, or log
 ## Licence
 
 No licence has been selected yet. All rights are reserved unless and until a licence is added.
+
+## Run
+
+From the repository root, start the application with:
+
+```powershell
+pwsh -NoProfile -File ./src/PasswordAssistant.ps1
+```
+
+Global shortcuts work while the application is in shortcut-listening mode. Select **Activate global shortcuts** in the terminal menu. Press Escape in the terminal to stop that mode.
