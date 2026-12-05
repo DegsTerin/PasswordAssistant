@@ -75,11 +75,16 @@ function Set-PACredential {
             throw 'The stored password is missing. The credential cannot be updated safely.'
         }
 
-        if (-not $PSBoundParameters.ContainsKey('UserName')) {
-            $UserName = $existing.UserName
-        }
+        try {
+            if (-not $PSBoundParameters.ContainsKey('UserName')) {
+                $UserName = $existing.UserName
+            }
 
-        Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $Password
+            Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $Password
+        }
+        finally {
+            $existing.Password.Dispose()
+        }
     }
 
     Update-PACredentialMetadata -Id $Id -Name $Name -Category $Category
