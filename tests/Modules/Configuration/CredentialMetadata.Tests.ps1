@@ -59,6 +59,23 @@ Describe 'Credential metadata repository' {
         @(Get-PACredentialMetadata).Count | Should -Be 0
     }
 
+    It 'assigns and removes a unique global shortcut' {
+        $first = Add-PACredentialMetadata -Name 'First shortcut' -TargetName 'PasswordAssistant:shortcut-one'
+        $second = Add-PACredentialMetadata -Name 'Second shortcut' -TargetName 'PasswordAssistant:shortcut-two'
+
+        Set-PACredentialShortcut -Id ([guid]$first.Id) -Shortcut 'Ctrl+Alt+1' | Out-Null
+
+        (Get-PACredentialMetadata | Where-Object { $_.Id -eq $first.Id }).Shortcut |
+            Should -Be 'Ctrl+Alt+1'
+
+        { Set-PACredentialShortcut -Id ([guid]$second.Id) -Shortcut 'Ctrl+Alt+1' } |
+            Should -Throw
+
+        Set-PACredentialShortcut -Id ([guid]$first.Id) -Shortcut '' | Out-Null
+        (Get-PACredentialMetadata | Where-Object { $_.Id -eq $first.Id }).Shortcut |
+            Should -Be ''
+    }
+
     It 'rejects malformed metadata instead of overwriting it' {
         $metadataDirectory = Join-Path $env:LOCALAPPDATA 'PasswordAssistant'
         $null = New-Item -ItemType Directory -Path $metadataDirectory -Force
