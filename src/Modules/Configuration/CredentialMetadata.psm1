@@ -98,6 +98,7 @@ function Get-PACredentialMetadata {
             Name       = [string]$_.Name
             Category   = [string]$_.Category
             TargetName = [string]$_.TargetName
+            Shortcut   = if ($_.Contains('Shortcut')) { [string]$_.Shortcut } else { '' }
         }
     })
 }
@@ -134,6 +135,7 @@ function Add-PACredentialMetadata {
         Name       = $Name.Trim()
         Category   = $Category.Trim()
         TargetName = $TargetName
+        Shortcut   = ''
     }
 
     $document.Credentials = @($document.Credentials) + @($entry)
@@ -177,6 +179,7 @@ function Update-PACredentialMetadata {
         Name       = [string]$entry.Name
         Category   = [string]$entry.Category
         TargetName = [string]$entry.TargetName
+        Shortcut   = if ($entry.Contains('Shortcut')) { [string]$entry.Shortcut } else { '' }
     }
 }
 
@@ -200,9 +203,53 @@ function Remove-PACredentialMetadata {
     return $true
 }
 
+
+function Set-PACredentialShortcut {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [guid] $Id,
+
+        [AllowEmptyString()]
+        [string] $Shortcut = ''
+    )
+
+    $path = Get-PAMetadataPath
+    $document = Read-PAMetadataDocument -Path $path
+    $entry = @($document.Credentials | Where-Object { $_.Id -eq $Id.ToString() }) | Select-Object -First 1
+
+    if ($null -eq $entry) {
+        throw 'The selected credential metadata entry does not exist.'
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($Shortcut)) {
+        $conflict = @($document.Credentials | Where-Object {
+            $_.Id -ne $Id.ToString() -and
+            $_.Contains('Shortcut') -and
+            $_.Shortcut -eq $Shortcut
+        })
+
+        if ($conflict.Count -gt 0) {
+            throw 'This keyboard shortcut is already assigned to another credential.'
+        }
+    }
+
+    $entry.Shortcut = $Shortcut
+    Write-PAMetadataDocument -Path $path -Document $document
+
+    [pscustomobject]@{
+        Id         = [string]$entry.Id
+        Name       = [string]$entry.Name
+        Category   = [string]$entry.Category
+        TargetName = [string]$entry.TargetName
+        Shortcut   = $Shortcut
+    }
+}
+
 Export-ModuleMember -Function @(
     'Get-PACredentialMetadata'
     'Add-PACredentialMetadata'
     'Update-PACredentialMetadata'
     'Remove-PACredentialMetadata'
+    'Set-PACredentialShortcut'
 )
