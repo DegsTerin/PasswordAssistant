@@ -21,7 +21,7 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 - [x] Add credential listing and search.
 - [x] Add categories.
 - [x] Add credential creation, editing, and deletion.
-- [ ] Add confirmation and validation.
+- [x] Add confirmation and validation.
 
 ## Stage 4: Terminal interface
 
@@ -32,9 +32,9 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 ## Stage 5: Keyboard automation
 
 - [ ] Evaluate and implement foreground-window validation.
-- [ ] Implement keyboard input through supported Windows APIs.
-- [ ] Cancel on focus changes.
-- [ ] Send Enter only after successful password input.
+- [x] Implement keyboard input through supported Windows APIs.
+- [x] Check foreground-window identity before and after password input.
+- [x] Send Enter only after successful password input and a foreground-window recheck.
 - [ ] Document UIPI and protected-field limitations.
 
 ## Stage 6: Global shortcuts
