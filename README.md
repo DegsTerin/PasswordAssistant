@@ -29,7 +29,7 @@ Passwords must never be stored in plain-text files, JSON, source control, or log
 
 ## Installation and launch
 
-There are three supported ways to start PasswordAssistant.
+There are three supported launch methods. You can also start installation from option 9 in the application menu.
 
 ### 1. Install on a new computer
 
@@ -87,6 +87,16 @@ pa
 The setup script adds or updates a marked section in the current user's PowerShell 7 profile. The `pa` function points to the application's script in this repository. Running setup again updates the existing section instead of adding duplicate entries.
 
 The setup applies only to the current user. It does not install the application, clone the repository, or require administrator privileges. If you move the repository, run `Setup-PasswordAssistant.cmd` again from its new location.
+
+### 4. Install from the application menu
+
+If PasswordAssistant is already running, select **9. Install PasswordAssistant** from the terminal menu. The application explains what the installer will do and asks for confirmation before it starts.
+
+The installer checks for PowerShell 7.4 or later and Git. It clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not already contain a Git repository. It then configures the `pa` command in the current user's PowerShell 7 profile.
+
+If that directory already contains a Git repository, the installer reuses it without updating it. If the directory exists but is not a Git repository, the installer stops without overwriting it.
+
+Administrator privileges are not required. The installer does not install PowerShell or Git. After it completes, open a new PowerShell 7 terminal and run `pa`.
 
 ### Launch method summary
 
