@@ -26,16 +26,16 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 ## Stage 4: Terminal interface
 
 - [x] Implement the initial interactive terminal menu.
-- [ ] Add clear success and error messages.
-- [ ] Add input validation and cancellation paths.
+- [x] Add initial success and error messages.
+- [x] Add initial input validation and cancellation paths.
 
 ## Stage 5: Keyboard automation
 
-- [ ] Evaluate and implement foreground-window validation.
+- [x] Implement initial foreground-window validation.
 - [x] Implement keyboard input through supported Windows APIs.
 - [x] Check foreground-window identity before and after password input.
 - [x] Send Enter only after successful password input and a foreground-window recheck.
-- [ ] Document UIPI and protected-field limitations.
+- [x] Document UIPI and protected-field limitations.
 
 ## Stage 6: Global shortcuts
 
@@ -48,7 +48,7 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 ## Stage 7: Hardening and packaging
 
 - [ ] Add broader Pester coverage.
-- [ ] Add PSScriptAnalyzer checks.
+- [x] Add PSScriptAnalyzer configuration and CI checks.
 - [ ] Review secret lifetime and error handling.
 - [ ] Add installer and uninstall behaviour.
 - [ ] Document installation, operation, and recovery.
