@@ -1,0 +1,229 @@
+Set-StrictMode -Version Latest
+
+$nativeSource = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security;
+
+namespace PasswordAssistant.Native
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct NativeCredential
+    {
+        public UInt32 Flags;
+        public UInt32 Type;
+        public string TargetName;
+        public string Comment;
+        public Int64 LastWritten;
+        public UInt32 CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public UInt32 Persist;
+        public UInt32 AttributeCount;
+        public IntPtr Attributes;
+        public string TargetAlias;
+        public string UserName;
+    }
+
+    public sealed class CredentialResult
+    {
+        public string UserName { get; private set; }
+        public SecureString Password { get; private set; }
+
+        public CredentialResult(string userName, SecureString password)
+        {
+            UserName = userName;
+            Password = password;
+        }
+    }
+
+    public static class CredentialManager
+    {
+        private const UInt32 GenericCredential = 1;
+        private const UInt32 LocalMachinePersistence = 2;
+        private const Int32 ErrorNotFound = 1168;
+        private const UInt32 MaximumCredentialBlobSize = 2560;
+
+        [DllImport("Advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CredWrite(ref NativeCredential credential, UInt32 flags);
+
+        [DllImport("Advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CredRead(string targetName, UInt32 type, UInt32 flags, out IntPtr credential);
+
+        [DllImport("Advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CredDelete(string targetName, UInt32 type, UInt32 flags);
+
+        [DllImport("Advapi32.dll", SetLastError = false)]
+        private static extern void CredFree(IntPtr buffer);
+
+        private static void ValidateTargetName(string targetName)
+        {
+            if (String.IsNullOrWhiteSpace(targetName))
+                throw new ArgumentException("The credential target name cannot be empty.", "targetName");
+
+            if (targetName.Length > 32767)
+                throw new ArgumentOutOfRangeException("targetName", "The credential target name is too long.");
+        }
+
+        public static void Write(string targetName, string userName, SecureString password)
+        {
+            ValidateTargetName(targetName);
+
+            if (password == null)
+                throw new ArgumentNullException("password");
+
+            IntPtr passwordPointer = IntPtr.Zero;
+
+            try
+            {
+                passwordPointer = Marshal.SecureStringToGlobalAllocUnicode(password);
+                UInt32 passwordSize = checked((UInt32)(password.Length * 2));
+
+                if (passwordSize > MaximumCredentialBlobSize)
+                    throw new ArgumentOutOfRangeException("password", "The password exceeds the Windows Credential Manager size limit.");
+
+                NativeCredential credential = new NativeCredential();
+                credential.Type = GenericCredential;
+                credential.TargetName = targetName;
+                credential.UserName = userName ?? String.Empty;
+                credential.CredentialBlob = passwordPointer;
+                credential.CredentialBlobSize = passwordSize;
+                credential.Persist = LocalMachinePersistence;
+
+                if (!CredWrite(ref credential, 0))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows Credential Manager could not save the credential.");
+            }
+            finally
+            {
+                if (passwordPointer != IntPtr.Zero)
+                    Marshal.ZeroFreeGlobalAllocUnicode(passwordPointer);
+            }
+        }
+
+        public static CredentialResult Read(string targetName)
+        {
+            ValidateTargetName(targetName);
+
+            IntPtr credentialPointer = IntPtr.Zero;
+
+            try
+            {
+                if (!CredRead(targetName, GenericCredential, 0, out credentialPointer))
+                {
+                    int errorCode = Marshal.GetLastWin32Error();
+
+                    if (errorCode == ErrorNotFound)
+                        return null;
+
+                    throw new Win32Exception(errorCode, "Windows Credential Manager could not read the credential.");
+                }
+
+                NativeCredential credential = (NativeCredential)Marshal.PtrToStructure(
+                    credentialPointer,
+                    typeof(NativeCredential)
+                );
+
+                if (credential.CredentialBlobSize > MaximumCredentialBlobSize ||
+                    credential.CredentialBlobSize % 2 != 0)
+                    throw new InvalidOperationException("The stored credential has an invalid password payload.");
+
+                int characterCount = checked((int)(credential.CredentialBlobSize / 2));
+                SecureString password = new SecureString();
+
+                for (int index = 0; index < characterCount; index++)
+                {
+                    char character = (char)Marshal.ReadInt16(credential.CredentialBlob, index * 2);
+                    password.AppendChar(character);
+                }
+
+                password.MakeReadOnly();
+                return new CredentialResult(credential.UserName, password);
+            }
+            finally
+            {
+                if (credentialPointer != IntPtr.Zero)
+                    CredFree(credentialPointer);
+            }
+        }
+
+        public static bool Delete(string targetName)
+        {
+            ValidateTargetName(targetName);
+
+            if (CredDelete(targetName, GenericCredential, 0))
+                return true;
+
+            int errorCode = Marshal.GetLastWin32Error();
+
+            if (errorCode == ErrorNotFound)
+                return false;
+
+            throw new Win32Exception(errorCode, "Windows Credential Manager could not delete the credential.");
+        }
+    }
+}
+'@
+
+if (-not ('PasswordAssistant.Native.CredentialManager' -as [type])) {
+    Add-Type -TypeDefinition $nativeSource -Language CSharp -ErrorAction Stop
+}
+
+function Set-PAStoredCredential {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string] $TargetName,
+
+        [AllowEmptyString()]
+        [string] $UserName = '',
+
+        [Parameter(Mandatory)]
+        [System.Security.SecureString] $Password
+    )
+
+    [PasswordAssistant.Native.CredentialManager]::Write($TargetName, $UserName, $Password)
+}
+
+function Get-PAStoredCredential {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string] $TargetName
+    )
+
+    $credential = [PasswordAssistant.Native.CredentialManager]::Read($TargetName)
+
+    if ($null -eq $credential) {
+        return $null
+    }
+
+    [pscustomobject]@{
+        TargetName = $TargetName
+        UserName   = $credential.UserName
+        Password   = $credential.Password
+    }
+}
+
+function Remove-PAStoredCredential {
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string] $TargetName
+    )
+
+    if ($PSCmdlet.ShouldProcess($TargetName, 'Delete stored credential')) {
+        [PasswordAssistant.Native.CredentialManager]::Delete($TargetName)
+    }
+}
+
+Export-ModuleMember -Function @(
+    'Set-PAStoredCredential'
+    'Get-PAStoredCredential'
+    'Remove-PAStoredCredential'
+)
