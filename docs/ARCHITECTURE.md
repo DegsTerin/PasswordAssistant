@@ -16,7 +16,7 @@ The initial interface is an interactive PowerShell 7 terminal menu. The terminal
 - Never write passwords or other secrets to logs, test output, or error messages.
 - Do not require administrative privileges for normal operation.
 
-## Planned components
+## Components
 
 | Component | Responsibility |
 |---|---|
@@ -24,7 +24,7 @@ The initial interface is an interactive PowerShell 7 terminal menu. The terminal
 | Terminal UI | Menus, prompts, search, and confirmation |
 | Credential repository | Create, read, update, and delete Credential Manager entries |
 | Metadata repository | Store credential labels, categories, and shortcut mappings |
-| Hotkey manager | Register, dispatch, and unregister global keyboard shortcuts |
+| Hotkey manager | Register, dispatch, and unregister global keyboard shortcuts in explicit shortcut mode |
 | Keyboard input | Send keystrokes to the intended foreground application |
 | Validation | Validate input, configuration, and operating-system support |
 
@@ -54,7 +54,7 @@ Directories will be populated as their components are implemented.
 
 The terminal interface and global shortcut listener have different runtime needs. A global shortcut requires a message-processing loop that remains active while the application is running. The implementation must not block the terminal UI in a way that prevents normal menu interaction.
 
-The initial design will use a dedicated, well-defined listener mechanism and will release every registered shortcut during orderly shutdown. The exact implementation will be validated on supported Windows and PowerShell versions before it is adopted.
+The global shortcut listener runs on a dedicated message-loop thread. It releases every registered shortcut when shortcut mode stops. Windows runtime validation is still required.
 
 ## Keyboard automation safeguards
 

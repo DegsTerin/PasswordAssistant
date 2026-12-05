@@ -32,3 +32,19 @@ Every change that handles credentials, global shortcuts, or simulated keyboard i
 ## Pull requests
 
 Pull requests should explain the change, list validation performed, identify known limitations, and confirm that no secrets or personal data were added.
+
+## Run tests and static analysis
+
+Install the development tools:
+
+```powershell
+Install-Module -Name Pester -MinimumVersion 5.0.0 -Scope CurrentUser
+Install-Module -Name PSScriptAnalyzer -Scope CurrentUser
+```
+
+Run the test suite and static analysis from the repository root:
+
+```powershell
+Invoke-Pester -Path ./tests -CI
+Invoke-ScriptAnalyzer -Path ./src -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
+```

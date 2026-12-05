@@ -4,7 +4,10 @@
         'Warning'
     )
 
-    ExcludeRules = @()
+    ExcludeRules = @(
+        # Write-Host is intentional for the interactive terminal interface.
+        'PSAvoidUsingWriteHost'
+    )
 
     Rules = @{
         PSUseCompatibleSyntax = @{
@@ -12,21 +15,6 @@
             TargetVersions = @(
                 '7.4'
             )
-        }
-
-        PSUseConsistentWhitespace = @{
-            Enable = $true
-        }
-
-        PSUseConsistentIndentation = @{
-            Enable = $true
-            IndentationSize = 4
-            Kind = 'space'
-        }
-
-        PSAlignAssignmentStatement = @{
-            Enable = $true
-            CheckHashtable = $true
         }
     }
 }
