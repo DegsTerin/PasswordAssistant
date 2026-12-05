@@ -49,7 +49,7 @@ function Show-PACredentials {
 
     $credentials |
         Sort-Object Category, Name |
-        Format-Table -Property Name, Category, Id -AutoSize |
+        Format-Table -Property Name, Category, Shortcut, Id -AutoSize |
         Out-Host
 }
 
