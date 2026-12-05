@@ -10,7 +10,7 @@ $modulePath = Join-Path $PSScriptRoot 'Modules\UI\TerminalMenu.psm1'
 
 try {
     Import-Module $modulePath -Force -ErrorAction Stop
-    Start-PATerminalMenu
+    Invoke-PATerminalMenu
 }
 catch {
     Write-Error -Message 'PasswordAssistant could not start. No credential data was changed.'
