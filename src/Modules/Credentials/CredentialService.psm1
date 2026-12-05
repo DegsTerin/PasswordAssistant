@@ -8,7 +8,7 @@ function Get-PACredential {
     [CmdletBinding()]
     param()
 
-    Get-PACredentialMetadata
+    Get-PACredentialRecord
 }
 
 function New-PACredential {
@@ -34,7 +34,7 @@ function New-PACredential {
     Set-PAStoredCredential -TargetName $targetName -UserName $UserName -Password $Password
 
     try {
-        Add-PACredentialMetadata -Name $Name -Category $Category -TargetName $targetName
+        Add-PACredentialRecord -Name $Name -Category $Category -TargetName $targetName
     }
     catch {
         Remove-PAStoredCredential -TargetName $targetName -Confirm:$false -ErrorAction SilentlyContinue
@@ -62,7 +62,7 @@ function Set-PACredential {
         [string] $UserName
     )
 
-    $metadata = Get-PACredentialMetadata | Where-Object { $_.Id -eq $Id.ToString() } | Select-Object -First 1
+    $metadata = Get-PACredentialRecord | Where-Object { $_.Id -eq $Id.ToString() } | Select-Object -First 1
 
     if ($null -eq $metadata) {
         throw 'The selected credential does not exist.'
@@ -87,7 +87,7 @@ function Set-PACredential {
         }
     }
 
-    Update-PACredentialMetadata -Id $Id -Name $Name -Category $Category
+    Update-PACredentialRecord -Id $Id -Name $Name -Category $Category
 }
 
 function Remove-PACredential {
@@ -97,7 +97,7 @@ function Remove-PACredential {
         [guid] $Id
     )
 
-    $metadata = Get-PACredentialMetadata | Where-Object { $_.Id -eq $Id.ToString() } | Select-Object -First 1
+    $metadata = Get-PACredentialRecord | Where-Object { $_.Id -eq $Id.ToString() } | Select-Object -First 1
 
     if ($null -eq $metadata) {
         return $false
@@ -105,7 +105,7 @@ function Remove-PACredential {
 
     if ($PSCmdlet.ShouldProcess($metadata.Name, 'Delete credential and stored password')) {
         $null = Remove-PAStoredCredential -TargetName $metadata.TargetName -Confirm:$false
-        Remove-PACredentialMetadata -Id $Id
+        Remove-PACredentialRecord -Id $Id
     }
 }
 
