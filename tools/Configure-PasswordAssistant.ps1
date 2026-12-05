@@ -48,7 +48,7 @@ $endMarker
         $updatedProfile = [regex]::Replace(
             $existingProfile,
             '(?s)# BEGIN PasswordAssistant command.*?# END PasswordAssistant command',
-            [System.Text.RegularExpressions.MatchEvaluator] { param($match) $profileBlock.TrimEnd() }
+            [System.Text.RegularExpressions.MatchEvaluator] { param($matchedBlock) if ($matchedBlock.Success) { $profileBlock.TrimEnd() } }
         )
     }
     else {
