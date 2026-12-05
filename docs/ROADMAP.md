@@ -11,39 +11,39 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 
 ## Stage 2: Credential storage
 
-- [ ] Implement a Windows Credential Manager integration.
-- [ ] Add safe create, read, update, and delete operations.
-- [ ] Add automated tests using synthetic credentials.
+- [x] Implement a Windows Credential Manager integration.
+- [x] Add safe create, read, update, and delete operations.
+- [x] Add automated tests using synthetic credentials.
 - [ ] Verify that secrets never enter metadata files or logs.
 
 ## Stage 3: Credential management
 
-- [ ] Add credential listing and search.
-- [ ] Add categories.
-- [ ] Add credential creation, editing, and deletion.
-- [ ] Add confirmation and validation.
+- [x] Add credential listing and search.
+- [x] Add categories.
+- [x] Add credential creation, editing, and deletion.
+- [x] Add confirmation and validation.
 
 ## Stage 4: Terminal interface
 
-- [ ] Implement the interactive terminal menu.
+- [x] Implement the initial interactive terminal menu.
 - [ ] Add clear success and error messages.
 - [ ] Add input validation and cancellation paths.
 
 ## Stage 5: Keyboard automation
 
 - [ ] Evaluate and implement foreground-window validation.
-- [ ] Implement keyboard input through supported Windows APIs.
-- [ ] Cancel on focus changes.
-- [ ] Send Enter only after successful password input.
+- [x] Implement keyboard input through supported Windows APIs.
+- [x] Check foreground-window identity before and after password input.
+- [x] Send Enter only after successful password input and a foreground-window recheck.
 - [ ] Document UIPI and protected-field limitations.
 
 ## Stage 6: Global shortcuts
 
-- [ ] Implement global shortcut registration.
-- [ ] Associate shortcuts with credentials.
-- [ ] Detect conflicts and invalid combinations.
-- [ ] Support enable, disable, edit, and remove operations.
-- [ ] Release registrations during shutdown.
+- [x] Implement global shortcut registration.
+- [x] Associate shortcuts with credentials.
+- [x] Detect registration conflicts and invalid combinations.
+- [x] Support shortcut assignment, replacement, and removal.
+- [x] Release registrations when shortcut mode stops.
 
 ## Stage 7: Hardening and packaging
 
