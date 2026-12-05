@@ -481,6 +481,29 @@ function Start-PAGlobalHotkeyMode {
     }
 }
 
+function Install-PAPasswordAssistant {
+    [CmdletBinding()]
+    param()
+
+    $projectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    $installerPath = Join-Path $projectRoot 'Install-PasswordAssistant.cmd'
+
+    if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+        Write-Host 'The installer was not found in the application directory.' -ForegroundColor Red
+        return
+    }
+
+    try {
+        & $env:ComSpec /d /c "`"$installerPath`""
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "The installer exited with code $LASTEXITCODE." -ForegroundColor Yellow
+        }
+    }
+    catch {
+        Write-Host 'The installer could not be started.' -ForegroundColor Red
+    }
+}
+
 function Invoke-PATerminalMenu {
     [CmdletBinding()]
     param()
@@ -499,6 +522,7 @@ function Invoke-PATerminalMenu {
         Write-Host '  6. Type password'
         Write-Host '  7. Configure a global shortcut'
         Write-Host '  8. Activate global shortcuts'
+        Write-Host '  9. Install PasswordAssistant'
         Write-Host '  0. Exit'
         Write-Host ''
 
@@ -513,6 +537,7 @@ function Invoke-PATerminalMenu {
             '6' { Send-PACredentialFromMenu }
             '7' { Set-PACredentialShortcutFromMenu }
             '8' { Start-PAGlobalHotkeyMode }
+            '9' { Install-PAPasswordAssistant }
             '0' { return }
             default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
         }
