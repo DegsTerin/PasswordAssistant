@@ -6,16 +6,11 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Start-PasswordAssistant {
-    [CmdletBinding()]
-    param()
-
-    Write-Host 'PasswordAssistant'
-    Write-Host 'The application foundation is in place. Features will be added in planned stages.'
-}
+$modulePath = Join-Path $PSScriptRoot 'Modules\UI\TerminalMenu.psm1'
 
 try {
-    Start-PasswordAssistant
+    Import-Module $modulePath -Force -ErrorAction Stop
+    Start-PATerminalMenu
 }
 catch {
     Write-Error -Message 'PasswordAssistant could not start. No credential data was changed.'
