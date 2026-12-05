@@ -38,28 +38,28 @@ function Read-PAText {
 }
 
 
-function Get-PAOrderedCredentials {
+function Get-PAOrderedCredential {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
-        [object[]] $Credentials
+        [object[]] $Records
     )
 
-    return @($Credentials | Sort-Object Category, Name)
+    return @($Records | Sort-Object Category, Name)
 }
 
 function Select-PACredentialFromMenu {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [object[]] $Credentials,
+        [object[]] $Records,
 
         [Parameter(Mandatory)]
         [string] $Prompt
     )
 
-    $ordered = @(Get-PAOrderedCredentials -Credentials $Credentials)
+    $ordered = @(Get-PAOrderedCredential -Records $Records)
     if ($ordered.Count -eq 0) {
         Write-Host 'No credentials are available.' -ForegroundColor Yellow
         return $null
@@ -102,7 +102,7 @@ function Show-PACredentialList {
     [CmdletBinding()]
     param()
 
-    $credentials = @(Get-PAOrderedCredentials -Credentials @(Get-PACredential))
+    $credentials = @(Get-PAOrderedCredential -Records @(Get-PACredential))
 
     if ($credentials.Count -eq 0) {
         Write-Host 'No credentials have been added yet.'
@@ -166,7 +166,7 @@ function Update-PACredentialFromMenu {
         return
     }
 
-    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number to edit'
+    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to edit'
     if ($null -eq $selected) {
         return
     }
@@ -212,7 +212,7 @@ function Remove-PACredentialFromMenu {
     param()
 
     $credentials = @(Get-PACredential)
-    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number to delete'
+    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to delete'
     if ($null -eq $selected) {
         return
     }
@@ -242,23 +242,23 @@ function Search-PACredentialFromMenu {
     param()
 
     $term = Read-PAText -Prompt 'Search name or category' -MaximumLength 80
-    $matches = @(Get-PAOrderedCredentials -Credentials @(
+    $searchResults = @(Get-PAOrderedCredential -Records @(
         Get-PACredential |
             Where-Object { $_.Name -like "*$term*" -or $_.Category -like "*$term*" }
     ))
 
-    if ($matches.Count -eq 0) {
+    if ($searchResults.Count -eq 0) {
         Write-Host 'No matching credentials were found.'
         return
     }
 
-    $rows = for ($index = 0; $index -lt $matches.Count; $index++) {
+    $rows = for ($index = 0; $index -lt $searchResults.Count; $index++) {
         [pscustomobject]@{
             Number   = $index + 1
-            Name     = $matches[$index].Name
-            Category = $matches[$index].Category
-            Shortcut = $matches[$index].Shortcut
-            Id       = $matches[$index].Id
+            Name     = $searchResults[$index].Name
+            Category = $searchResults[$index].Category
+            Shortcut = $searchResults[$index].Shortcut
+            Id       = $searchResults[$index].Id
         }
     }
 
@@ -277,7 +277,7 @@ function Send-PACredentialFromMenu {
         return
     }
 
-    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number to use'
+    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to use'
     if ($null -eq $selected) {
         return
     }
@@ -372,7 +372,7 @@ function Set-PACredentialShortcutFromMenu {
         return
     }
 
-    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number'
+    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number'
     if ($null -eq $selected) {
         return
     }
