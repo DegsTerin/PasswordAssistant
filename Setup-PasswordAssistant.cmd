@@ -8,7 +8,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\Configure-PasswordAssistant.ps1" -ProjectPath "%~dp0"
+pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\Configure-PasswordAssistant.ps1"
 if errorlevel 1 (
     echo.
     echo Setup did not complete. Review the error above.
