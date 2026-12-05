@@ -12,8 +12,8 @@ The project is under active development. Current implementations include credent
 
 - Windows 10 or later.
 - PowerShell 7.4 or later.
+- Git for Windows for the installation script.
 - Windows Credential Manager access.
-- Terminal-based interface powered by PowerShell 7.
 
 ## Security
 
@@ -27,23 +27,83 @@ Passwords must never be stored in plain-text files, JSON, source control, or log
 - [Security requirements](docs/SECURITY.md)
 - [Roadmap](docs/ROADMAP.md)
 
-## Quick start
+## Installation and launch
 
-From the repository root, run the application directly:
+There are three supported ways to start PasswordAssistant.
 
-```powershell
-pwsh -NoProfile -File ./src/PasswordAssistant.ps1
+### 1. Install on a new computer
+
+Use `Install-PasswordAssistant.cmd` when PasswordAssistant is not yet cloned on the computer.
+
+1. Install PowerShell 7.4 or later.
+2. Install Git for Windows.
+3. Download `Install-PasswordAssistant.cmd` from this repository.
+4. Double-click the downloaded file.
+5. Wait for the repository clone and profile configuration to finish.
+6. Open a new PowerShell 7 terminal.
+7. Run `pa`.
+
+The installer clones the `main` branch into:
+
+```text
+%LOCALAPPDATA%\Programs\PasswordAssistant
 ```
 
-To launch the application by double-clicking, run `PasswordAssistant.cmd` from File Explorer.
+It then configures the `pa` command in the current user's PowerShell profile. It does not install PowerShell or Git. It does not change the machine-wide PATH, change the execution policy permanently, or require administrator privileges.
 
-On a new computer, save and run `Install-PasswordAssistant.cmd` to clone the repository into the current user's local Programs folder and configure the `pa` command. If the repository is already cloned, double-click `Setup-PasswordAssistant.cmd` from its folder. Open a new PowerShell 7 terminal after setup and run:
+If the installation directory already contains a PasswordAssistant Git repository, the installer reuses that directory and configures the command. It does not pull or update the existing repository. Update an existing clone with Git commands instead.
+
+If the destination directory exists but is not a Git repository, the installer stops. It does not overwrite that directory.
+
+### 2. Open with PasswordAssistant.cmd
+
+Use `PasswordAssistant.cmd` when the repository is already available on the computer and you want to start the application by double-clicking a file.
+
+1. Open the repository folder in File Explorer.
+2. Double-click `PasswordAssistant.cmd`.
+3. A separate PowerShell 7 window opens and starts the application.
+4. Use the terminal menu as usual.
+5. Select `0` to exit the application.
+
+The launcher checks that `pwsh.exe` is available. It starts PowerShell 7 without loading the user's profile. The window remains open after the application exits, so the final output can still be inspected.
+
+The launcher uses the repository location. You can move the repository and continue to use this launcher from its new folder.
+
+### 3. Configure the pa command for an existing clone
+
+Use `Setup-PasswordAssistant.cmd` if you have already cloned this repository and want to start the application by typing `pa`.
+
+1. Open the repository folder in File Explorer.
+2. Double-click `Setup-PasswordAssistant.cmd`.
+3. Wait for the profile configuration to finish.
+4. Close the current PowerShell 7 terminal.
+5. Open a new PowerShell 7 terminal.
+6. Run:
 
 ```powershell
 pa
 ```
 
-The setup launcher requires PowerShell 7.4 or later. It does not install PowerShell, change system-wide settings, or require administrator privileges. See [Installation and launch options](docs/INSTALLATION.md) for details.
+The setup script adds or updates a marked section in the current user's PowerShell 7 profile. The `pa` function points to the application's script in this repository. Running setup again updates the existing section instead of adding duplicate entries.
+
+The setup applies only to the current user. It does not install the application, clone the repository, or require administrator privileges. If you move the repository, run `Setup-PasswordAssistant.cmd` again from its new location.
+
+### Launch method summary
+
+| File or command | Purpose | When to use it |
+| --- | --- | --- |
+| `Install-PasswordAssistant.cmd` | Clones the repository and configures `pa`. | First installation on a computer. |
+| `PasswordAssistant.cmd` | Opens the application in a separate PowerShell 7 window. | Quick launch by double-clicking. |
+| `Setup-PasswordAssistant.cmd` | Configures the `pa` command in the current user's profile. | After cloning the repository manually. |
+| `pa` | Starts the application from PowerShell 7. | Everyday terminal use after setup. |
+
+## Run directly from PowerShell
+
+You can also start the application without a launcher:
+
+```powershell
+pwsh -NoProfile -File ./src/PasswordAssistant.ps1
+```
 
 ## Credential selection
 
@@ -52,3 +112,11 @@ Credential lists display a sequential number and the full credential ID. Use the
 ## Global shortcuts
 
 Configure shortcuts in the terminal menu. Select **Activate global shortcuts** to enter shortcut-listening mode. Press Escape in the terminal to stop that mode.
+
+## Troubleshooting
+
+- If `pwsh.exe` is not found, install PowerShell 7.4 or later.
+- If `git.exe` is not found when installing on a new computer, install Git for Windows.
+- If `pa` is not recognised, run `Setup-PasswordAssistant.cmd` and open a new PowerShell 7 terminal.
+- If you move the repository, run `Setup-PasswordAssistant.cmd` again to update the path used by `pa`.
+- Do not run PasswordAssistant as administrator by default. Windows security boundaries can prevent simulated input into an elevated target process when PasswordAssistant is not elevated. Secure desktop fields may also reject simulated input. See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md).
