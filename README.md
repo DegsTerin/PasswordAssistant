@@ -6,7 +6,7 @@ PasswordAssistant will provide a terminal-based interface for managing credentia
 
 ## Project status
 
-The project is in the initial design and scaffolding phase. No password-management or keyboard-injection functionality is implemented yet.
+The project is under active development. Credential storage, terminal-based credential management, password input, and global shortcut mode are being implemented in stages.
 
 ## Requirements
 
