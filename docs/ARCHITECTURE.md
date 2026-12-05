@@ -24,7 +24,7 @@ The initial interface is an interactive PowerShell 7 terminal menu. The terminal
 | Terminal UI | Menus, prompts, search, and confirmation |
 | Credential repository | Create, read, update, and delete Credential Manager entries |
 | Metadata repository | Store credential labels, categories, and shortcut mappings |
-| Hotkey manager | Register, dispatch, and unregister global keyboard shortcuts |
+| Hotkey manager | Register, dispatch, and unregister global keyboard shortcuts in explicit shortcut mode |
 | Keyboard input | Send keystrokes to the intended foreground application |
 | Validation | Validate input, configuration, and operating-system support |
 
