@@ -11,7 +11,7 @@ AfterAll {
 
 Describe 'Credential metadata repository' {
     BeforeEach {
-        $env:LOCALAPPDATA = Join-Path $TestDrive 'local-app-data'
+        $env:LOCALAPPDATA = Join-Path $TestDrive ('local-app-data-' + [guid]::NewGuid().ToString('N'))
     }
 
     It 'returns an empty collection when no metadata file exists' {
