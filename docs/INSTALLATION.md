@@ -41,6 +41,27 @@ The installer works in the current user context. It does not require administrat
 
 If the target directory already exists but is not a Git repository, the installer stops. It does not overwrite that directory.
 
+## Option 4: Install from the application menu
+
+If PasswordAssistant is already running, select **9. Install PasswordAssistant** from the terminal menu.
+
+Before starting, the application explains the process and asks for confirmation. The installer then:
+
+1. Checks for PowerShell 7.4 or later and Git.
+2. Clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not already contain a Git repository.
+3. Reuses an existing Git repository at that location without updating it.
+4. Configures the `pa` command in the current user's PowerShell 7 profile.
+
+The menu runs the installer from the current repository. It does not depend on the terminal's current directory. Administrator privileges are not required.
+
+After the installer completes, open a new PowerShell 7 terminal and run:
+
+```powershell
+pa
+```
+
+If PowerShell 7.4 or later or Git is missing, install the prerequisite and run the installer again. The installer does not install these prerequisites.
+
 ## Option 4: Configure an existing clone
 
 To add a short `pa` command to the current user's PowerShell 7 profile:
