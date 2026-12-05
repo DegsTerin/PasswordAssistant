@@ -35,6 +35,7 @@ jobs:
           Invoke-Pester -Path ./tests -CI
 
       - name: Run PSScriptAnalyzer
+        if: always()
         shell: pwsh
         run: |
           Invoke-ScriptAnalyzer -Path ./src -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
