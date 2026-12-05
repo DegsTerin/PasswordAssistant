@@ -4,16 +4,16 @@ BeforeAll {
     $originalLocalAppData = $env:LOCALAPPDATA
 }
 
-BeforeEach {
-    $env:LOCALAPPDATA = Join-Path $TestDrive 'local-app-data'
-}
-
 AfterAll {
     $env:LOCALAPPDATA = $originalLocalAppData
     Remove-Module -Name CredentialMetadata -Force -ErrorAction SilentlyContinue
 }
 
 Describe 'Credential metadata repository' {
+    BeforeEach {
+        $env:LOCALAPPDATA = Join-Path $TestDrive 'local-app-data'
+    }
+
     It 'returns an empty collection when no metadata file exists' {
         @(Get-PACredentialMetadata).Count | Should -Be 0
     }
