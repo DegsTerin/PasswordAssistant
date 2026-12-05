@@ -1,6 +1,7 @@
 BeforeAll {
     $modulePath = Join-Path $PSScriptRoot '..\..\..\src\Modules\Credentials\CredentialService.psm1'
     Import-Module $modulePath -Force
+    Import-Module (Join-Path $PSScriptRoot '..\..\..\src\Modules\Credentials\CredentialManager.psm1') -Force
 }
 
 AfterAll {
