@@ -37,20 +37,90 @@ function Read-PAText {
     }
 }
 
+
+function Get-PAOrderedCredentials {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]] $Credentials
+    )
+
+    return @($Credentials | Sort-Object Category, Name)
+}
+
+function Select-PACredentialFromMenu {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object[]] $Credentials,
+
+        [Parameter(Mandatory)]
+        [string] $Prompt
+    )
+
+    $ordered = @(Get-PAOrderedCredentials -Credentials $Credentials)
+    if ($ordered.Count -eq 0) {
+        Write-Host 'No credentials are available.' -ForegroundColor Yellow
+        return $null
+    }
+
+    $rows = for ($index = 0; $index -lt $ordered.Count; $index++) {
+        [pscustomobject]@{
+            Number   = $index + 1
+            Name     = $ordered[$index].Name
+            Category = $ordered[$index].Category
+            Shortcut = $ordered[$index].Shortcut
+            Id       = $ordered[$index].Id
+        }
+    }
+
+    $rows |
+        Format-Table -Property Number, Name, Category, Shortcut, Id -AutoSize |
+        Out-Host
+
+    while ($true) {
+        $selection = Read-Host "$Prompt (0 to cancel)"
+        if ($selection -eq '0') {
+            Write-Host 'Selection cancelled.'
+            return $null
+        }
+
+        $number = 0
+        if (-not [int]::TryParse($selection, [ref]$number) -or
+            $number -lt 1 -or
+            $number -gt $ordered.Count) {
+            Write-Host "Enter a number between 1 and $($ordered.Count), or 0 to cancel." -ForegroundColor Yellow
+            continue
+        }
+
+        return $ordered[$number - 1]
+    }
+}
+
 function Show-PACredentialList {
     [CmdletBinding()]
     param()
 
-    $credentials = @(Get-PACredential)
+    $credentials = @(Get-PAOrderedCredentials -Credentials @(Get-PACredential))
 
     if ($credentials.Count -eq 0) {
         Write-Host 'No credentials have been added yet.'
         return
     }
 
-    $credentials |
-        Sort-Object Category, Name |
-        Format-Table -Property Name, Category, Shortcut, Id -AutoSize |
+    $rows = for ($index = 0; $index -lt $credentials.Count; $index++) {
+        [pscustomobject]@{
+            Number   = $index + 1
+            Name     = $credentials[$index].Name
+            Category = $credentials[$index].Category
+            Shortcut = $credentials[$index].Shortcut
+            Id       = $credentials[$index].Id
+        }
+    }
+
+    $rows |
+        Format-Table -Property Number, Name, Category, Shortcut, Id -AutoSize |
         Out-Host
 }
 
@@ -96,20 +166,12 @@ function Update-PACredentialFromMenu {
         return
     }
 
-    Show-PACredentialList
-    $idText = Read-PAText -Prompt 'Credential ID to edit' -MaximumLength 36
-    $id = [guid]::Empty
-
-    if (-not [guid]::TryParse($idText, [ref]$id)) {
-        Write-Host 'The credential ID is invalid.' -ForegroundColor Yellow
-        return
-    }
-
-    $selected = $credentials | Where-Object { $_.Id -eq $id.ToString() } | Select-Object -First 1
+    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number to edit'
     if ($null -eq $selected) {
-        Write-Host 'Credential not found.' -ForegroundColor Yellow
         return
     }
+
+    $id = [guid]$selected.Id
 
     $name = Read-PAText -Prompt 'New name' -DefaultValue $selected.Name -MaximumLength 80
     $category = Read-PAText -Prompt 'New category' -DefaultValue $selected.Category -MaximumLength 60
@@ -149,16 +211,14 @@ function Remove-PACredentialFromMenu {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param()
 
-    Show-PACredentialList
-    $idText = Read-PAText -Prompt 'Credential ID to delete' -MaximumLength 36
-    $id = [guid]::Empty
-
-    if (-not [guid]::TryParse($idText, [ref]$id)) {
-        Write-Host 'The credential ID is invalid.' -ForegroundColor Yellow
+    $credentials = @(Get-PACredential)
+    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number to delete'
+    if ($null -eq $selected) {
         return
     }
 
-    $confirmation = Read-Host 'Delete this credential and its stored password? (y/N)'
+    $id = [guid]$selected.Id
+    $confirmation = Read-Host "Delete '$($selected.Name)' and its stored password? (y/N)"
     if ($confirmation -notmatch '^(y|yes)$') {
         Write-Host 'Deletion cancelled.'
         return
@@ -182,10 +242,28 @@ function Search-PACredentialFromMenu {
     param()
 
     $term = Read-PAText -Prompt 'Search name or category' -MaximumLength 80
-    Get-PACredential |
-        Where-Object { $_.Name -like "*$term*" -or $_.Category -like "*$term*" } |
-        Sort-Object Category, Name |
-        Format-Table -Property Name, Category, Shortcut, Id -AutoSize |
+    $matches = @(Get-PAOrderedCredentials -Credentials @(
+        Get-PACredential |
+            Where-Object { $_.Name -like "*$term*" -or $_.Category -like "*$term*" }
+    ))
+
+    if ($matches.Count -eq 0) {
+        Write-Host 'No matching credentials were found.'
+        return
+    }
+
+    $rows = for ($index = 0; $index -lt $matches.Count; $index++) {
+        [pscustomobject]@{
+            Number   = $index + 1
+            Name     = $matches[$index].Name
+            Category = $matches[$index].Category
+            Shortcut = $matches[$index].Shortcut
+            Id       = $matches[$index].Id
+        }
+    }
+
+    $rows |
+        Format-Table -Property Number, Name, Category, Shortcut, Id -AutoSize |
         Out-Host
 }
 
@@ -199,18 +277,8 @@ function Send-PACredentialFromMenu {
         return
     }
 
-    Show-PACredentialList
-    $idText = Read-PAText -Prompt 'Credential ID to use' -MaximumLength 36
-    $id = [guid]::Empty
-
-    if (-not [guid]::TryParse($idText, [ref]$id)) {
-        Write-Host 'The credential ID is invalid.' -ForegroundColor Yellow
-        return
-    }
-
-    $selected = $credentials | Where-Object { $_.Id -eq $id.ToString() } | Select-Object -First 1
+    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number to use'
     if ($null -eq $selected) {
-        Write-Host 'Credential not found.' -ForegroundColor Yellow
         return
     }
 
@@ -304,20 +372,12 @@ function Set-PACredentialShortcutFromMenu {
         return
     }
 
-    Show-PACredentialList
-    $idText = Read-PAText -Prompt 'Credential ID' -MaximumLength 36
-    $id = [guid]::Empty
-
-    if (-not [guid]::TryParse($idText, [ref]$id)) {
-        Write-Host 'The credential ID is invalid.' -ForegroundColor Yellow
-        return
-    }
-
-    $selected = $credentials | Where-Object { $_.Id -eq $id.ToString() } | Select-Object -First 1
+    $selected = Select-PACredentialFromMenu -Credentials $credentials -Prompt 'Credential number'
     if ($null -eq $selected) {
-        Write-Host 'Credential not found.' -ForegroundColor Yellow
         return
     }
+
+    $id = [guid]$selected.Id
 
     $shortcut = Read-PAText -Prompt 'Shortcut (for example Ctrl+Alt+1; blank removes it)' -MaximumLength 40
 
