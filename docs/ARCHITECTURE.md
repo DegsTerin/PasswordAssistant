@@ -4,7 +4,7 @@
 
 PasswordAssistant is a Windows utility that lets a user select a stored credential and type its password into the currently focused application. It can also associate credentials with global keyboard shortcuts.
 
-The initial interface is an interactive PowerShell 7 terminal menu. The project does not use WPF.
+The initial interface is an interactive PowerShell 7 terminal menu. The terminal interface is implemented directly in PowerShell 7.
 
 ## Architectural principles
 
