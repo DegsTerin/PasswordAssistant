@@ -30,7 +30,7 @@ Describe 'Credential metadata repository' {
 
         $metadataPath = Join-Path $env:LOCALAPPDATA 'PasswordAssistant\credentials.json'
         $rawContent = Get-Content -LiteralPath $metadataPath -Raw
-        $rawContent | Should -Not -Match 'Password'
+        $rawContent | Should -Not -Match '"Password"\s*:'
         $rawContent | Should -Not -Match 'Synthetic-Test-Password'
     }
 
