@@ -38,4 +38,5 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Invoke-ScriptAnalyzer -Path ./src, ./tools -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
+          Invoke-ScriptAnalyzer -Path ./src -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
+          Invoke-ScriptAnalyzer -Path ./tools -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
