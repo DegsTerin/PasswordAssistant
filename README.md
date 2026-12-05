@@ -13,7 +13,6 @@ The project is in the initial design and scaffolding phase. No password-manageme
 - Windows 10 or later.
 - PowerShell 7.4 or later.
 - Windows Credential Manager access.
-- No WPF dependency.
 
 ## Security
 
