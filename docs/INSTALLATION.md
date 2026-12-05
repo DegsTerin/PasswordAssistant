@@ -25,7 +25,23 @@ Double-click `PasswordAssistant.cmd` in the repository directory.
 
 The launcher starts a separate PowerShell 7 window. It keeps the terminal open after the application exits so that any final output remains visible. It does not request elevation.
 
-## Option 3: Configure the pa command
+## Option 3: Install on a new computer
+
+For a new Windows computer, use `Install-PasswordAssistant.cmd`. Save the file from the repository to the computer and double-click it.
+
+The installer:
+
+1. Checks for PowerShell 7.4 or later.
+2. Checks for Git.
+3. Clones the `main` branch into `%LOCALAPPDATA%\Programs\PasswordAssistant`.
+4. Runs the profile configuration script.
+5. Prints the command to use after setup.
+
+The installer works in the current user context. It does not require administrator privileges. It does not install PowerShell or Git. Install those prerequisites first.
+
+If the target directory already exists but is not a Git repository, the installer stops. It does not overwrite that directory.
+
+## Option 4: Configure an existing clone
 
 To add a short `pa` command to the current user's PowerShell 7 profile:
 
@@ -83,5 +99,6 @@ Do not run PasswordAssistant as administrator by default. Windows security bound
 | File | Purpose |
 | --- | --- |
 | `PasswordAssistant.cmd` | Opens the application in a separate PowerShell 7 window. |
-| `Setup-PasswordAssistant.cmd` | Configures the `pa` command for the current user. |
+| `Install-PasswordAssistant.cmd` | Clones the repository to the current user's local Programs folder and configures `pa`. |
+| `Setup-PasswordAssistant.cmd` | Configures the `pa` command for an existing local clone. |
 | `tools/Configure-PasswordAssistant.ps1` | Performs the profile configuration and can be run directly from PowerShell 7. |
