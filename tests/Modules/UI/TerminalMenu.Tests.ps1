@@ -25,26 +25,13 @@ Describe 'Terminal user interface' {
 }
 
 Describe 'Numbered credential selection' {
-    BeforeAll {
-        $script:selectionCredentials = @(
-            [pscustomobject]@{
-                Id = '00000000-0000-0000-0000-000000000002'
-                Name = 'Zulu'
-                Category = 'Work'
-                Shortcut = ''
-            },
-            [pscustomobject]@{
-                Id = '00000000-0000-0000-0000-000000000001'
-                Name = 'Alpha'
-                Category = 'Personal'
-                Shortcut = 'Ctrl+Alt+1'
-            }
-        )
-    }
-
     It 'orders credentials consistently by category and name' {
         InModuleScope TerminalMenu {
-            $ordered = @(Get-PAOrderedCredentials -Credentials $using:selectionCredentials)
+            $records = @(
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
+            )
+            $ordered = @(Get-PAOrderedCredential -Records $records)
             $ordered[0].Name | Should -Be 'Alpha'
             $ordered[1].Name | Should -Be 'Zulu'
         }
@@ -52,8 +39,12 @@ Describe 'Numbered credential selection' {
 
     It 'returns the credential selected by its displayed number' {
         InModuleScope TerminalMenu {
+            $records = @(
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
+            )
             Mock Read-Host { '2' }
-            $selected = Select-PACredentialFromMenu -Credentials $using:selectionCredentials -Prompt 'Credential number'
+            $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected.Name | Should -Be 'Zulu'
             $selected.Id | Should -Be '00000000-0000-0000-0000-000000000002'
         }
@@ -61,19 +52,27 @@ Describe 'Numbered credential selection' {
 
     It 'returns null when selection is cancelled with zero' {
         InModuleScope TerminalMenu {
+            $records = @(
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
+            )
             Mock Read-Host { '0' }
-            $selected = Select-PACredentialFromMenu -Credentials $using:selectionCredentials -Prompt 'Credential number'
+            $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected | Should -BeNullOrEmpty
         }
     }
 
     It 'rejects invalid numbers and asks again' {
         InModuleScope TerminalMenu {
+            $records = @(
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
+            )
             $script:responses = [System.Collections.Generic.Queue[string]]::new()
             $script:responses.Enqueue('9')
             $script:responses.Enqueue('1')
             Mock Read-Host { $script:responses.Dequeue() }
-            $selected = Select-PACredentialFromMenu -Credentials $using:selectionCredentials -Prompt 'Credential number'
+            $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected.Name | Should -Be 'Alpha'
         }
     }
