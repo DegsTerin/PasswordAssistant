@@ -30,3 +30,14 @@ The current implementation uses the Windows SendInput API. Password characters a
 - The application does not inspect the target field or verify that the target is a password field.
 
 Use this feature only when the intended application and input field are visible and ready. Do not use it on an untrusted or shared computer.
+
+## Global shortcuts
+
+1. Select **Configure a global shortcut** in the terminal menu.
+2. Choose a credential and enter a combination such as `Ctrl+Alt+1`.
+3. Select **Activate global shortcuts**.
+4. Focus the intended password field in the target application.
+5. Press the configured shortcut.
+6. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
+
+The shortcut listener is active only while this mode is running. The terminal menu is paused during shortcut mode.
