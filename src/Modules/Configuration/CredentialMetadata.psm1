@@ -104,7 +104,7 @@ function Get-PACredentialRecord {
 }
 
 function Add-PACredentialRecord {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
@@ -138,13 +138,15 @@ function Add-PACredentialRecord {
         Shortcut   = ''
     }
 
-    $document.Credentials = @($document.Credentials) + @($entry)
-    Write-PAMetadataDocument -Path $path -Document $document
-    [pscustomobject]$entry
+    if ($PSCmdlet.ShouldProcess($Name, 'Add credential metadata')) {
+        $document.Credentials = @($document.Credentials) + @($entry)
+        Write-PAMetadataDocument -Path $path -Document $document
+        [pscustomobject]$entry
+    }
 }
 
 function Update-PACredentialRecord {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [guid] $Id,
@@ -170,21 +172,23 @@ function Update-PACredentialRecord {
         throw 'A credential with this name already exists.'
     }
 
-    $entry.Name = $Name.Trim()
-    $entry.Category = $Category.Trim()
-    Write-PAMetadataDocument -Path $path -Document $document
+    if ($PSCmdlet.ShouldProcess($Name, 'Update credential metadata')) {
+        $entry.Name = $Name.Trim()
+        $entry.Category = $Category.Trim()
+        Write-PAMetadataDocument -Path $path -Document $document
 
-    [pscustomobject]@{
-        Id         = [string]$entry.Id
-        Name       = [string]$entry.Name
-        Category   = [string]$entry.Category
-        TargetName = [string]$entry.TargetName
-        Shortcut   = if ($entry.Contains('Shortcut')) { [string]$entry.Shortcut } else { '' }
+        [pscustomobject]@{
+            Id         = [string]$entry.Id
+            Name       = [string]$entry.Name
+            Category   = [string]$entry.Category
+            TargetName = [string]$entry.TargetName
+            Shortcut   = if ($entry.Contains('Shortcut')) { [string]$entry.Shortcut } else { '' }
+        }
     }
 }
 
 function Remove-PACredentialRecord {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [guid] $Id
@@ -198,14 +202,18 @@ function Remove-PACredentialRecord {
         return $false
     }
 
-    $document.Credentials = $remaining
-    Write-PAMetadataDocument -Path $path -Document $document
-    return $true
+    if ($PSCmdlet.ShouldProcess($Id, 'Remove credential metadata')) {
+        $document.Credentials = $remaining
+        Write-PAMetadataDocument -Path $path -Document $document
+        return $true
+    }
+
+    return $false
 }
 
 
 function Set-PACredentialShortcut {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [guid] $Id,
@@ -234,15 +242,17 @@ function Set-PACredentialShortcut {
         }
     }
 
-    $entry.Shortcut = $Shortcut
-    Write-PAMetadataDocument -Path $path -Document $document
+    if ($PSCmdlet.ShouldProcess($entry.Name, 'Update global shortcut')) {
+        $entry.Shortcut = $Shortcut
+        Write-PAMetadataDocument -Path $path -Document $document
 
-    [pscustomobject]@{
-        Id         = [string]$entry.Id
-        Name       = [string]$entry.Name
-        Category   = [string]$entry.Category
-        TargetName = [string]$entry.TargetName
-        Shortcut   = $Shortcut
+        [pscustomobject]@{
+            Id         = [string]$entry.Id
+            Name       = [string]$entry.Name
+            Category   = [string]$entry.Category
+            TargetName = [string]$entry.TargetName
+            Shortcut   = $Shortcut
+        }
     }
 }
 
