@@ -7,12 +7,9 @@ BeforeAll {
 }
 
 AfterAll {
-    if (Get-Module -Name CredentialManager) {
-        Remove-Module -Name CredentialManager -Force
-    }
-
-    if ($testTarget) {
+    if ($testTarget -and (Get-Module -Name CredentialManager)) {
         Remove-PAStoredCredential -TargetName $testTarget -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-Module -Name CredentialManager -Force
     }
 }
 
