@@ -37,7 +37,7 @@ pwsh -NoProfile -File ./src/PasswordAssistant.ps1
 
 To launch the application by double-clicking, run `PasswordAssistant.cmd` from File Explorer.
 
-To configure the short `pa` command in the current Windows user profile, double-click `Setup-PasswordAssistant.cmd`. Open a new PowerShell 7 terminal after setup and run:
+On a new computer, save and run `Install-PasswordAssistant.cmd` to clone the repository into the current user's local Programs folder and configure the `pa` command. If the repository is already cloned, double-click `Setup-PasswordAssistant.cmd` from its folder. Open a new PowerShell 7 terminal after setup and run:
 
 ```powershell
 pa
