@@ -125,7 +125,7 @@ function Add-PACredentialMetadata {
         throw 'A credential with this storage target is already registered.'
     }
 
-    if (@($document.Credentials | Where-Object { $_.Name -eq $Name }).Count -gt 0) {
+    if (@($document.Credentials | Where-Object { $_.Name -eq $Name.Trim() }).Count -gt 0) {
         throw 'A credential with this name already exists.'
     }
 
