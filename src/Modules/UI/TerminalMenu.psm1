@@ -68,6 +68,7 @@ function Add-PACredentialFromMenu {
     $password = Read-Host 'Password' -AsSecureString
 
     if ($password.Length -eq 0) {
+        $password.Dispose()
         Write-Host 'An empty password was not saved.' -ForegroundColor Yellow
         return
     }
@@ -80,9 +81,7 @@ function Add-PACredentialFromMenu {
         Write-Host 'The credential could not be added. Check the input and Windows Credential Manager.' -ForegroundColor Red
     }
     finally {
-        if ($null -ne $password) {
-            $password.Dispose()
-        }
+        $password.Dispose()
     }
 }
 
@@ -177,10 +176,9 @@ function Search-PACredentialFromMenu {
     Get-PACredential |
         Where-Object { $_.Name -like "*$term*" -or $_.Category -like "*$term*" } |
         Sort-Object Category, Name |
-        Format-Table -Property Name, Category, Id -AutoSize |
+        Format-Table -Property Name, Category, Shortcut, Id -AutoSize |
         Out-Host
 }
-
 
 function Type-PACredentialFromMenu {
     [CmdletBinding()]
@@ -231,7 +229,6 @@ function Type-PACredentialFromMenu {
     }
 }
 
-
 function ConvertTo-PAHotkeyDefinition {
     [CmdletBinding()]
     param(
@@ -250,174 +247,10 @@ function ConvertTo-PAHotkeyDefinition {
 
     foreach ($part in $parts) {
         switch -Regex ($part.ToLowerInvariant()) {
-            '^(ctrl|control)
-    [CmdletBinding()]
-    param()
-
-    while ($true) {
-        Clear-Host
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host ''
-        Write-Host '  1. List credentials'
-        Write-Host '  2. Add credential'
-        Write-Host '  3. Edit credential'
-        Write-Host '  4. Delete credential'
-        Write-Host '  5. Search credentials'
-        Write-Host '  6. Type password'
-        Write-Host '  7. Configure a global shortcut'
-        Write-Host '  8. Activate global shortcuts'
-        Write-Host '  0. Exit'
-        Write-Host ''
-
-        $choice = Read-Host 'Select an option'
-
-        switch ($choice) {
-            '1' { Show-PACredentials }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Edit-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Type-PACredentialFromMenu }
-            '7' { Set-PACredentialShortcutFromMenu }
-            '8' { Start-PAGlobalHotkeyMode }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
-        }
-
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
-    }
-}
-
-Export-ModuleMember -Function 'Start-PATerminalMenu'
- { $modifiers = $modifiers -bor 0x0002; continue }
-            '^alt
-    [CmdletBinding()]
-    param()
-
-    while ($true) {
-        Clear-Host
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host ''
-        Write-Host '  1. List credentials'
-        Write-Host '  2. Add credential'
-        Write-Host '  3. Edit credential'
-        Write-Host '  4. Delete credential'
-        Write-Host '  5. Search credentials'
-        Write-Host '  6. Type password'
-        Write-Host '  0. Exit'
-        Write-Host ''
-
-        $choice = Read-Host 'Select an option'
-
-        switch ($choice) {
-            '1' { Show-PACredentials }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Edit-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Type-PACredentialFromMenu }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
-        }
-
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
-    }
-}
-
-Export-ModuleMember -Function 'Start-PATerminalMenu'
-            { $modifiers = $modifiers -bor 0x0001; continue }
-            '^shift
-    [CmdletBinding()]
-    param()
-
-    while ($true) {
-        Clear-Host
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host ''
-        Write-Host '  1. List credentials'
-        Write-Host '  2. Add credential'
-        Write-Host '  3. Edit credential'
-        Write-Host '  4. Delete credential'
-        Write-Host '  5. Search credentials'
-        Write-Host '  6. Type password'
-        Write-Host '  0. Exit'
-        Write-Host ''
-
-        $choice = Read-Host 'Select an option'
-
-        switch ($choice) {
-            '1' { Show-PACredentials }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Edit-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Type-PACredentialFromMenu }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
-        }
-
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
-    }
-}
-
-Export-ModuleMember -Function 'Start-PATerminalMenu'
-          { $modifiers = $modifiers -bor 0x0004; continue }
-            '^(win|windows)
-    [CmdletBinding()]
-    param()
-
-    while ($true) {
-        Clear-Host
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host ''
-        Write-Host '  1. List credentials'
-        Write-Host '  2. Add credential'
-        Write-Host '  3. Edit credential'
-        Write-Host '  4. Delete credential'
-        Write-Host '  5. Search credentials'
-        Write-Host '  6. Type password'
-        Write-Host '  0. Exit'
-        Write-Host ''
-
-        $choice = Read-Host 'Select an option'
-
-        switch ($choice) {
-            '1' { Show-PACredentials }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Edit-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Type-PACredentialFromMenu }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
-        }
-
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
-    }
-}
-
-Export-ModuleMember -Function 'Start-PATerminalMenu'
-  { $modifiers = $modifiers -bor 0x0008; continue }
+            '^(ctrl|control)$' { $modifiers = $modifiers -bor 0x0002; continue }
+            '^alt$'            { $modifiers = $modifiers -bor 0x0001; continue }
+            '^shift$'          { $modifiers = $modifiers -bor 0x0004; continue }
+            '^(win|windows)$'  { $modifiers = $modifiers -bor 0x0008; continue }
             default            { $keyParts += $part }
         }
     }
@@ -429,108 +262,24 @@ Export-ModuleMember -Function 'Start-PATerminalMenu'
     $key = $keyParts[0].ToUpperInvariant()
     [uint32]$virtualKey = 0
 
-    if ($key -match '^[A-Z0-9]
-    [CmdletBinding()]
-    param()
-
-    while ($true) {
-        Clear-Host
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host ''
-        Write-Host '  1. List credentials'
-        Write-Host '  2. Add credential'
-        Write-Host '  3. Edit credential'
-        Write-Host '  4. Delete credential'
-        Write-Host '  5. Search credentials'
-        Write-Host '  6. Type password'
-        Write-Host '  0. Exit'
-        Write-Host ''
-
-        $choice = Read-Host 'Select an option'
-
-        switch ($choice) {
-            '1' { Show-PACredentials }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Edit-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Type-PACredentialFromMenu }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
-        }
-
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
-    }
-}
-
-Export-ModuleMember -Function 'Start-PATerminalMenu'
-) {
+    if ($key -match '^[A-Z0-9]$') {
         $virtualKey = [uint32][char]$key[0]
     }
-    elseif ($key -match '^F([1-9]|1[0-2])
-    [CmdletBinding()]
-    param()
-
-    while ($true) {
-        Clear-Host
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host ''
-        Write-Host '  1. List credentials'
-        Write-Host '  2. Add credential'
-        Write-Host '  3. Edit credential'
-        Write-Host '  4. Delete credential'
-        Write-Host '  5. Search credentials'
-        Write-Host '  6. Type password'
-        Write-Host '  0. Exit'
-        Write-Host ''
-
-        $choice = Read-Host 'Select an option'
-
-        switch ($choice) {
-            '1' { Show-PACredentials }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Edit-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Type-PACredentialFromMenu }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
-        }
-
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
-    }
-}
-
-Export-ModuleMember -Function 'Start-PATerminalMenu'
-) {
+    elseif ($key -match '^F([1-9]|1[0-2])$') {
         $virtualKey = [uint32](0x70 + [int]$Matches[1] - 1)
     }
     else {
         throw 'Supported keys are A-Z, 0-9, and F1-F12.'
     }
 
+    $canonicalModifiers = [System.Collections.Generic.List[string]]::new()
+    if (($modifiers -band 0x0002) -ne 0) { $canonicalModifiers.Add('Ctrl') }
+    if (($modifiers -band 0x0001) -ne 0) { $canonicalModifiers.Add('Alt') }
+    if (($modifiers -band 0x0004) -ne 0) { $canonicalModifiers.Add('Shift') }
+    if (($modifiers -band 0x0008) -ne 0) { $canonicalModifiers.Add('Win') }
+
     [pscustomobject]@{
-        Canonical  = (($parts | ForEach-Object {
-            switch ($_.ToLowerInvariant()) {
-                'control' { 'Ctrl' }
-                'ctrl'    { 'Ctrl' }
-                'alt'     { 'Alt' }
-                'shift'   { 'Shift' }
-                'win'     { 'Win' }
-                'windows' { 'Win' }
-                default   { $_.ToUpperInvariant() }
-            }
-        }) -join '+')
+        Canonical  = (($canonicalModifiers.ToArray() + $key) -join '+')
         Modifiers  = $modifiers
         VirtualKey = $virtualKey
     }
@@ -640,8 +389,8 @@ function Start-PAGlobalHotkeyMode {
             }
 
             if ([Console]::KeyAvailable) {
-                $key = [Console]::ReadKey($true)
-                if ($key.Key -eq [ConsoleKey]::Escape) {
+                $keyInfo = [Console]::ReadKey($true)
+                if ($keyInfo.Key -eq [ConsoleKey]::Escape) {
                     break
                 }
             }
@@ -671,6 +420,8 @@ function Start-PATerminalMenu {
         Write-Host '  4. Delete credential'
         Write-Host '  5. Search credentials'
         Write-Host '  6. Type password'
+        Write-Host '  7. Configure a global shortcut'
+        Write-Host '  8. Activate global shortcuts'
         Write-Host '  0. Exit'
         Write-Host ''
 
@@ -683,6 +434,8 @@ function Start-PATerminalMenu {
             '4' { Remove-PACredentialFromMenu }
             '5' { Search-PACredentialFromMenu }
             '6' { Type-PACredentialFromMenu }
+            '7' { Set-PACredentialShortcutFromMenu }
+            '8' { Start-PAGlobalHotkeyMode }
             '0' { return }
             default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
         }
