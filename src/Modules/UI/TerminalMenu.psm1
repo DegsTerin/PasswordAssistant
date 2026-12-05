@@ -119,6 +119,11 @@ function Edit-PACredentialFromMenu {
         if ($changePassword -match '^(y|yes)$') {
             $password = Read-Host 'New password' -AsSecureString
             try {
+                if ($password.Length -eq 0) {
+                    Write-Host 'An empty password was not saved.' -ForegroundColor Yellow
+                    return
+                }
+
                 Set-PACredential -Id $id -Name $name -Category $category -Password $password
             }
             finally {
