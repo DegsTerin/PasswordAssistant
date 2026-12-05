@@ -2,11 +2,11 @@
 
 A Windows password automation utility built with PowerShell 7.
 
-PasswordAssistant will provide a terminal-based interface for managing credentials and global keyboard shortcuts. Passwords will be stored in Windows Credential Manager. Non-sensitive application metadata and settings may be stored in JSON.
+PasswordAssistant provides a terminal-based interface for managing credentials and global keyboard shortcuts. Passwords will be stored in Windows Credential Manager. Non-sensitive application metadata and settings may be stored in JSON.
 
 ## Project status
 
-The project is under active development. Credential storage, terminal-based credential management, password input, and global shortcut mode are being implemented in stages.
+The project is under active development. Initial implementations are available for credential storage, terminal-based credential management, password input, and global shortcut mode. Windows runtime validation remains outstanding.
 
 ## Requirements
 
