@@ -170,7 +170,7 @@ if (-not ('PasswordAssistant.Hotkeys.GlobalHotkeyListener' -as [type])) {
 }
 
 function Start-PAGlobalHotkeyListener {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [int[]] $Ids,
@@ -182,7 +182,9 @@ function Start-PAGlobalHotkeyListener {
         [uint32[]] $VirtualKeys
     )
 
-    [PasswordAssistant.Hotkeys.GlobalHotkeyListener]::new($Ids, $Modifiers, $VirtualKeys)
+    if ($PSCmdlet.ShouldProcess('Windows desktop', 'Register global keyboard shortcuts')) {
+        [PasswordAssistant.Hotkeys.GlobalHotkeyListener]::new($Ids, $Modifiers, $VirtualKeys)
+    }
 }
 
 Export-ModuleMember -Function 'Start-PAGlobalHotkeyListener'
