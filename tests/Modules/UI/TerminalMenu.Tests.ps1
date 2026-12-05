@@ -9,7 +9,7 @@ AfterAll {
 
 Describe 'Terminal user interface' {
     It 'loads the terminal menu entry point' {
-        Get-Command Start-PATerminalMenu -ErrorAction SilentlyContinue |
+        Get-Command Invoke-PATerminalMenu -ErrorAction SilentlyContinue |
             Should -Not -BeNullOrEmpty
     }
 
