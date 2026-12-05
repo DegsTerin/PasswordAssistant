@@ -39,11 +39,11 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 
 ## Stage 6: Global shortcuts
 
-- [ ] Implement global shortcut registration.
-- [ ] Associate shortcuts with credentials.
-- [ ] Detect conflicts and invalid combinations.
-- [ ] Support enable, disable, edit, and remove operations.
-- [ ] Release registrations during shutdown.
+- [x] Implement global shortcut registration.
+- [x] Associate shortcuts with credentials.
+- [x] Detect registration conflicts and invalid combinations.
+- [x] Support shortcut assignment, replacement, and removal.
+- [x] Release registrations when shortcut mode stops.
 
 ## Stage 7: Hardening and packaging
 
