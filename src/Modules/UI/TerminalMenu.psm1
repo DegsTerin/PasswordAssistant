@@ -2,6 +2,7 @@ Set-StrictMode -Version Latest
 
 $moduleRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $moduleRoot 'Credentials\CredentialService.psm1') -Force
+Import-Module (Join-Path $moduleRoot 'Input\KeyboardInput.psm1') -Force
 
 function Read-PAText {
     [CmdletBinding()]
@@ -173,6 +174,56 @@ function Search-PACredentialFromMenu {
         Out-Host
 }
 
+
+function Type-PACredentialFromMenu {
+    [CmdletBinding()]
+    param()
+
+    $credentials = @(Get-PACredential)
+    if ($credentials.Count -eq 0) {
+        Write-Host 'There are no credentials to use.'
+        return
+    }
+
+    Show-PACredentials
+    $idText = Read-PAText -Prompt 'Credential ID to use' -MaximumLength 36
+    $id = [guid]::Empty
+
+    if (-not [guid]::TryParse($idText, [ref]$id)) {
+        Write-Host 'The credential ID is invalid.' -ForegroundColor Yellow
+        return
+    }
+
+    $selected = $credentials | Where-Object { $_.Id -eq $id.ToString() } | Select-Object -First 1
+    if ($null -eq $selected) {
+        Write-Host 'Credential not found.' -ForegroundColor Yellow
+        return
+    }
+
+    $stored = Get-PAStoredCredential -TargetName $selected.TargetName
+    if ($null -eq $stored) {
+        Write-Host 'The stored password is missing. Re-enter the password by editing this credential.' -ForegroundColor Red
+        return
+    }
+
+    Write-Host ''
+    Write-Host 'Switch to the application password field now.' -ForegroundColor Yellow
+    Write-Host 'The password will be typed after the three-second countdown.'
+    $null = Read-Host 'Press Enter when you are ready'
+    Start-Sleep -Seconds 3
+
+    try {
+        Send-PAPassword -Password $stored.Password
+        Write-Host 'Password input completed.' -ForegroundColor Green
+    }
+    catch {
+        Write-Host 'Password input was cancelled or could not be completed. Check the active window and Windows security restrictions.' -ForegroundColor Red
+    }
+    finally {
+        $stored.Password.Dispose()
+    }
+}
+
 function Start-PATerminalMenu {
     [CmdletBinding()]
     param()
@@ -188,6 +239,7 @@ function Start-PATerminalMenu {
         Write-Host '  3. Edit credential'
         Write-Host '  4. Delete credential'
         Write-Host '  5. Search credentials'
+        Write-Host '  6. Type password'
         Write-Host '  0. Exit'
         Write-Host ''
 
@@ -199,6 +251,7 @@ function Start-PATerminalMenu {
             '3' { Edit-PACredentialFromMenu }
             '4' { Remove-PACredentialFromMenu }
             '5' { Search-PACredentialFromMenu }
+            '6' { Type-PACredentialFromMenu }
             '0' { return }
             default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
         }
