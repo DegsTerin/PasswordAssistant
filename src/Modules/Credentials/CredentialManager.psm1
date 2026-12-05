@@ -172,7 +172,7 @@ if (-not ('PasswordAssistant.Native.CredentialManager' -as [type])) {
 }
 
 function Set-PAStoredCredential {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
@@ -185,7 +185,9 @@ function Set-PAStoredCredential {
         [System.Security.SecureString] $Password
     )
 
-    [PasswordAssistant.Native.CredentialManager]::Write($TargetName, $UserName, $Password)
+    if ($PSCmdlet.ShouldProcess($TargetName, 'Store credential password')) {
+        [PasswordAssistant.Native.CredentialManager]::Write($TargetName, $UserName, $Password)
+    }
 }
 
 function Get-PAStoredCredential {
