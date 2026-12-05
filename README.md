@@ -6,14 +6,14 @@ PasswordAssistant will provide a terminal-based interface for managing credentia
 
 ## Project status
 
-The project is in the initial design and scaffolding phase. No password-management or keyboard-injection functionality is implemented yet.
+The project is under active development. Credential storage and terminal-based credential management are being implemented in stages.
 
 ## Requirements
 
 - Windows 10 or later.
 - PowerShell 7.4 or later.
 - Windows Credential Manager access.
-- No WPF dependency.
+- Terminal-based interface powered by PowerShell 7.
 
 ## Security
 
