@@ -12,7 +12,7 @@ function Get-PACredential {
 }
 
 function New-PACredential {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
@@ -30,20 +30,22 @@ function New-PACredential {
         [string] $UserName = ''
     )
 
-    $targetName = 'PasswordAssistant:' + [guid]::NewGuid().ToString('N')
-    Set-PAStoredCredential -TargetName $targetName -UserName $UserName -Password $Password
+    if ($PSCmdlet.ShouldProcess($Name, 'Create credential')) {
+        $targetName = 'PasswordAssistant:' + [guid]::NewGuid().ToString('N')
+        Set-PAStoredCredential -TargetName $targetName -UserName $UserName -Password $Password -Confirm:$false
 
-    try {
-        Add-PACredentialRecord -Name $Name -Category $Category -TargetName $targetName
-    }
-    catch {
-        Remove-PAStoredCredential -TargetName $targetName -Confirm:$false -ErrorAction SilentlyContinue
-        throw
+        try {
+            Add-PACredentialRecord -Name $Name -Category $Category -TargetName $targetName -Confirm:$false
+        }
+        catch {
+            Remove-PAStoredCredential -TargetName $targetName -Confirm:$false -ErrorAction SilentlyContinue
+            throw
+        }
     }
 }
 
 function Set-PACredential {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
         [guid] $Id,
@@ -68,26 +70,28 @@ function Set-PACredential {
         throw 'The selected credential does not exist.'
     }
 
-    if ($PSBoundParameters.ContainsKey('Password')) {
-        $existing = Get-PAStoredCredential -TargetName $metadata.TargetName
+    if ($PSCmdlet.ShouldProcess($metadata.Name, 'Update credential')) {
+        if ($PSBoundParameters.ContainsKey('Password')) {
+            $existing = Get-PAStoredCredential -TargetName $metadata.TargetName
 
-        if ($null -eq $existing) {
-            throw 'The stored password is missing. The credential cannot be updated safely.'
-        }
-
-        try {
-            if (-not $PSBoundParameters.ContainsKey('UserName')) {
-                $UserName = $existing.UserName
+            if ($null -eq $existing) {
+                throw 'The stored password is missing. The credential cannot be updated safely.'
             }
 
-            Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $Password
-        }
-        finally {
-            $existing.Password.Dispose()
-        }
-    }
+            try {
+                if (-not $PSBoundParameters.ContainsKey('UserName')) {
+                    $UserName = $existing.UserName
+                }
 
-    Update-PACredentialRecord -Id $Id -Name $Name -Category $Category
+                Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $Password -Confirm:$false
+            }
+            finally {
+                $existing.Password.Dispose()
+            }
+        }
+
+        Update-PACredentialRecord -Id $Id -Name $Name -Category $Category -Confirm:$false
+    }
 }
 
 function Remove-PACredential {
@@ -105,7 +109,7 @@ function Remove-PACredential {
 
     if ($PSCmdlet.ShouldProcess($metadata.Name, 'Delete credential and stored password')) {
         $null = Remove-PAStoredCredential -TargetName $metadata.TargetName -Confirm:$false
-        Remove-PACredentialRecord -Id $Id
+        Remove-PACredentialRecord -Id $Id -Confirm:$false
     }
 }
 
