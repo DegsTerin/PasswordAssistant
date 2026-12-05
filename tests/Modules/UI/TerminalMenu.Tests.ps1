@@ -69,8 +69,6 @@ Describe 'Numbered credential selection' {
 
     It 'rejects invalid numbers and asks again' {
         InModuleScope TerminalMenu {
-            Mock Read-Host { '9' } -ParameterFilter { $Prompt -like '*Credential number*' }
-            Mock Read-Host { '1' } -ParameterFilter { $Prompt -like '*Credential number*' } -Verifiable:$false
             $script:responses = [System.Collections.Generic.Queue[string]]::new()
             $script:responses.Enqueue('9')
             $script:responses.Enqueue('1')
