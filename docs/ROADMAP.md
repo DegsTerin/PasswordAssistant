@@ -11,21 +11,21 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 
 ## Stage 2: Credential storage
 
-- [ ] Implement a Windows Credential Manager integration.
-- [ ] Add safe create, read, update, and delete operations.
-- [ ] Add automated tests using synthetic credentials.
+- [x] Implement a Windows Credential Manager integration.
+- [x] Add safe create, read, update, and delete operations.
+- [x] Add automated tests using synthetic credentials.
 - [ ] Verify that secrets never enter metadata files or logs.
 
 ## Stage 3: Credential management
 
-- [ ] Add credential listing and search.
-- [ ] Add categories.
-- [ ] Add credential creation, editing, and deletion.
+- [x] Add credential listing and search.
+- [x] Add categories.
+- [x] Add credential creation, editing, and deletion.
 - [ ] Add confirmation and validation.
 
 ## Stage 4: Terminal interface
 
-- [ ] Implement the interactive terminal menu.
+- [x] Implement the initial interactive terminal menu.
 - [ ] Add clear success and error messages.
 - [ ] Add input validation and cancellation paths.
 
