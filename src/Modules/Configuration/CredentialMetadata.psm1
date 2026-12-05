@@ -87,7 +87,7 @@ function Write-PAMetadataDocument {
     }
 }
 
-function Get-PACredentialMetadata {
+function Get-PACredentialRecord {
     [CmdletBinding()]
     param()
 
@@ -103,7 +103,7 @@ function Get-PACredentialMetadata {
     })
 }
 
-function Add-PACredentialMetadata {
+function Add-PACredentialRecord {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -143,7 +143,7 @@ function Add-PACredentialMetadata {
     [pscustomobject]$entry
 }
 
-function Update-PACredentialMetadata {
+function Update-PACredentialRecord {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -183,7 +183,7 @@ function Update-PACredentialMetadata {
     }
 }
 
-function Remove-PACredentialMetadata {
+function Remove-PACredentialRecord {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -247,9 +247,9 @@ function Set-PACredentialShortcut {
 }
 
 Export-ModuleMember -Function @(
-    'Get-PACredentialMetadata'
-    'Add-PACredentialMetadata'
-    'Update-PACredentialMetadata'
-    'Remove-PACredentialMetadata'
+    'Get-PACredentialRecord'
+    'Add-PACredentialRecord'
+    'Update-PACredentialRecord'
+    'Remove-PACredentialRecord'
     'Set-PACredentialShortcut'
 )
