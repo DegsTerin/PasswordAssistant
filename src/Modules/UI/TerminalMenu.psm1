@@ -36,7 +36,7 @@ function Read-PAText {
     }
 }
 
-function Show-PACredentials {
+function Show-PACredentialList {
     [CmdletBinding()]
     param()
 
@@ -85,7 +85,7 @@ function Add-PACredentialFromMenu {
     }
 }
 
-function Edit-PACredentialFromMenu {
+function Update-PACredentialFromMenu {
     [CmdletBinding()]
     param()
 
@@ -95,7 +95,7 @@ function Edit-PACredentialFromMenu {
         return
     }
 
-    Show-PACredentials
+    Show-PACredentialList
     $idText = Read-PAText -Prompt 'Credential ID to edit' -MaximumLength 36
     $id = [guid]::Empty
 
@@ -144,7 +144,7 @@ function Remove-PACredentialFromMenu {
     [CmdletBinding()]
     param()
 
-    Show-PACredentials
+    Show-PACredentialList
     $idText = Read-PAText -Prompt 'Credential ID to delete' -MaximumLength 36
     $id = [guid]::Empty
 
@@ -180,7 +180,7 @@ function Search-PACredentialFromMenu {
         Out-Host
 }
 
-function Type-PACredentialFromMenu {
+function Send-PACredentialFromMenu {
     [CmdletBinding()]
     param()
 
@@ -190,7 +190,7 @@ function Type-PACredentialFromMenu {
         return
     }
 
-    Show-PACredentials
+    Show-PACredentialList
     $idText = Read-PAText -Prompt 'Credential ID to use' -MaximumLength 36
     $id = [guid]::Empty
 
@@ -295,7 +295,7 @@ function Set-PACredentialShortcutFromMenu {
         return
     }
 
-    Show-PACredentials
+    Show-PACredentialList
     $idText = Read-PAText -Prompt 'Credential ID' -MaximumLength 36
     $id = [guid]::Empty
 
@@ -428,12 +428,12 @@ function Start-PATerminalMenu {
         $choice = Read-Host 'Select an option'
 
         switch ($choice) {
-            '1' { Show-PACredentials }
+            '1' { Show-PACredentialList }
             '2' { Add-PACredentialFromMenu }
-            '3' { Edit-PACredentialFromMenu }
+            '3' { Update-PACredentialFromMenu }
             '4' { Remove-PACredentialFromMenu }
             '5' { Search-PACredentialFromMenu }
-            '6' { Type-PACredentialFromMenu }
+            '6' { Send-PACredentialFromMenu }
             '7' { Set-PACredentialShortcutFromMenu }
             '8' { Start-PAGlobalHotkeyMode }
             '0' { return }
