@@ -1,0 +1,26 @@
+# PowerShell test and analysis output
+TestResults/
+.coverage/
+*.coverage.xml
+
+# Build and packaging output
+/build/
+/dist/
+/artifacts/
+
+# Local configuration and user data
+/config/local.json
+/data/
+*.local.json
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Temporary files
+*.tmp
+*.temp
+*.log
