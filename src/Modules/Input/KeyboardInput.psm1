@@ -18,11 +18,25 @@ namespace PasswordAssistant.Input
         public UIntPtr ExtraInfo;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MouseInput
+    {
+        public Int32 X;
+        public Int32 Y;
+        public UInt32 MouseData;
+        public UInt32 Flags;
+        public UInt32 Time;
+        public UIntPtr ExtraInfo;
+    }
+
     [StructLayout(LayoutKind.Explicit)]
     internal struct InputUnion
     {
         [FieldOffset(0)]
         public KeyboardInput Keyboard;
+
+        [FieldOffset(0)]
+        public MouseInput Mouse;
     }
 
     [StructLayout(LayoutKind.Sequential)]
