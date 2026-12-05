@@ -1,0 +1,49 @@
+BeforeAll {
+    $modulePath = Join-Path $PSScriptRoot '..\..\..\src\Modules\Credentials\CredentialManager.psm1'
+    Import-Module $modulePath -Force
+
+    $testTarget = 'PasswordAssistant.Tests.' + [guid]::NewGuid().ToString('N')
+    $testPassword = ConvertTo-SecureString 'Synthetic-Test-Password-Only' -AsPlainText -Force
+}
+
+AfterAll {
+    if (Get-Module -Name CredentialManager) {
+        Remove-Module -Name CredentialManager -Force
+    }
+
+    if ($testTarget) {
+        Remove-PAStoredCredential -TargetName $testTarget -Confirm:$false -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'PasswordAssistant Credential Manager integration' -Skip:(-not $IsWindows) {
+    It 'stores and retrieves a synthetic credential' {
+        Set-PAStoredCredential -TargetName $testTarget -UserName 'synthetic-user' -Password $testPassword
+
+        $result = Get-PAStoredCredential -TargetName $testTarget
+
+        $result | Should -Not -BeNullOrEmpty
+        $result.TargetName | Should -Be $testTarget
+        $result.UserName | Should -Be 'synthetic-user'
+        $result.Password.GetType().FullName | Should -Be 'System.Security.SecureString'
+    }
+
+    It 'returns null when a credential does not exist' {
+        $missingTarget = 'PasswordAssistant.Tests.Missing.' + [guid]::NewGuid().ToString('N')
+
+        Get-PAStoredCredential -TargetName $missingTarget | Should -BeNullOrEmpty
+    }
+
+    It 'deletes a stored synthetic credential' {
+        Set-PAStoredCredential -TargetName $testTarget -UserName 'synthetic-user' -Password $testPassword
+
+        Remove-PAStoredCredential -TargetName $testTarget -Confirm:$false | Should -BeTrue
+        Get-PAStoredCredential -TargetName $testTarget | Should -BeNullOrEmpty
+    }
+
+    It 'returns false when deleting a credential that does not exist' {
+        $missingTarget = 'PasswordAssistant.Tests.Missing.' + [guid]::NewGuid().ToString('N')
+
+        Remove-PAStoredCredential -TargetName $missingTarget -Confirm:$false | Should -BeFalse
+    }
+}
