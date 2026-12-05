@@ -74,7 +74,7 @@ function Add-PACredentialFromMenu {
     }
 
     try {
-        $null = New-PACredential -Name $name -Category $category -UserName $userName -Password $password
+        $null = New-PACredential -Name $name -Category $category -UserName $userName -Password $password -Confirm:$false
         Write-Host 'Credential added successfully.' -ForegroundColor Green
     }
     catch {
@@ -123,14 +123,14 @@ function Update-PACredentialFromMenu {
                     return
                 }
 
-                Set-PACredential -Id $id -Name $name -Category $category -Password $password
+                Set-PACredential -Id $id -Name $name -Category $category -Password $password -Confirm:$false
             }
             finally {
                 $password.Dispose()
             }
         }
         else {
-            Set-PACredential -Id $id -Name $name -Category $category
+            Set-PACredential -Id $id -Name $name -Category $category -Confirm:$false
         }
 
         Write-Host 'Credential updated successfully.' -ForegroundColor Green
@@ -314,13 +314,13 @@ function Set-PACredentialShortcutFromMenu {
 
     try {
         if ([string]::IsNullOrWhiteSpace($shortcut)) {
-            Set-PACredentialShortcut -Id $id -Shortcut '' | Out-Null
+            Set-PACredentialShortcut -Id $id -Shortcut '' -Confirm:$false | Out-Null
             Write-Host 'Shortcut removed.' -ForegroundColor Green
             return
         }
 
         $definition = ConvertTo-PAHotkeyDefinition -Shortcut $shortcut
-        Set-PACredentialShortcut -Id $id -Shortcut $definition.Canonical | Out-Null
+        Set-PACredentialShortcut -Id $id -Shortcut $definition.Canonical -Confirm:$false | Out-Null
         Write-Host "Shortcut $($definition.Canonical) assigned." -ForegroundColor Green
     }
     catch {
@@ -354,7 +354,7 @@ function Start-PAGlobalHotkeyMode {
             $nextId++
         }
 
-        $listener = Start-PAGlobalHotkeyListener -Ids $ids.ToArray() -Modifiers $modifiers.ToArray() -VirtualKeys $virtualKeys.ToArray()
+        $listener = Start-PAGlobalHotkeyListener -Ids $ids.ToArray() -Modifiers $modifiers.ToArray() -VirtualKeys $virtualKeys.ToArray() -Confirm:$false
     }
     catch {
         Write-Host 'Global shortcuts could not be activated. A shortcut may already be in use.' -ForegroundColor Red
