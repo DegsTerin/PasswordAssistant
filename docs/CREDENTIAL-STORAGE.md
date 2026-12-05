@@ -4,7 +4,7 @@
 
 PasswordAssistant stores credential secrets as Windows Generic Credentials. The initial integration uses the Windows Credential Manager APIs through a small .NET interoperability layer compiled at runtime by PowerShell.
 
-The application interface and business logic remain in PowerShell 7. No WPF dependency is used.
+The application interface and business logic remain in PowerShell 7.
 
 ## API operations
 
