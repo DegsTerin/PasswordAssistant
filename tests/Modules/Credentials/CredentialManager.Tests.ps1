@@ -11,6 +11,10 @@ AfterAll {
         Remove-PAStoredCredential -TargetName $testTarget -Confirm:$false -ErrorAction SilentlyContinue
         Remove-Module -Name CredentialManager -Force
     }
+
+    if ($testPassword) {
+        $testPassword.Dispose()
+    }
 }
 
 Describe 'PasswordAssistant Credential Manager integration' -Skip:(-not $IsWindows) {
