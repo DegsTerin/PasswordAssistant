@@ -488,8 +488,84 @@ function Install-PAPasswordAssistant {
     $projectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
     $installerPath = Join-Path $projectRoot 'Install-PasswordAssistant.cmd'
 
+    Write-Host ''
+    Write-Host 'INSTALL PASSWORDASSISTANT' -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host 'This installer prepares PasswordAssistant for the current Windows user.'
+    Write-Host ''
+    Write-Host 'What the installer does:'
+    Write-Host '  1. Checks for PowerShell 7.4 or later and Git.'
+    Write-Host '  2. Clones the main branch to:'
+    Write-Host '     %LOCALAPPDATA%\Programs\PasswordAssistant'
+    Write-Host '  3. Configures the pa command in your PowerShell 7 profile.'
+    Write-Host ''
+    Write-Host 'If that directory already contains a Git repository, it is reused.'
+    Write-Host 'The installer does not update an existing repository.'
+    Write-Host ''
+    Write-Host 'After installation:'
+    Write-Host '  1. Open a new PowerShell 7 terminal.'
+    Write-Host '  2. Run: pa'
+    Write-Host ''
+    Write-Host 'Requirements: PowerShell 7.4 or later and Git for Windows.'
+    Write-Host 'Administrator privileges are not required.'
+    Write-Host ''
+
     if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
         Write-Host 'The installer was not found in the application directory.' -ForegroundColor Red
+        return
+    }
+
+    $confirmation = Read-Host 'Start the installer now? (Y/N)'
+    if ($confirmation -notmatch '^(y|yes)
+
+function Invoke-PATerminalMenu {
+    [CmdletBinding()]
+    param()
+
+    while ($true) {
+        Clear-Host
+        Write-Host '========================================' -ForegroundColor Cyan
+        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
+        Write-Host '========================================' -ForegroundColor Cyan
+        Write-Host ''
+        Write-Host '  1. List credentials'
+        Write-Host '  2. Add credential'
+        Write-Host '  3. Edit credential'
+        Write-Host '  4. Delete credential'
+        Write-Host '  5. Search credentials'
+        Write-Host '  6. Type password'
+        Write-Host '  7. Configure a global shortcut'
+        Write-Host '  8. Activate global shortcuts'
+        Write-Host '  9. Install PasswordAssistant'
+        Write-Host '  0. Exit'
+        Write-Host ''
+
+        $choice = Read-Host 'Select an option'
+
+        switch ($choice) {
+            '1' { Show-PACredentialList }
+            '2' { Add-PACredentialFromMenu }
+            '3' { Update-PACredentialFromMenu }
+            '4' { Remove-PACredentialFromMenu }
+            '5' { Search-PACredentialFromMenu }
+            '6' { Send-PACredentialFromMenu }
+            '7' { Set-PACredentialShortcutFromMenu }
+            '8' { Start-PAGlobalHotkeyMode }
+            '9' { Install-PAPasswordAssistant }
+            '0' { return }
+            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
+        }
+
+        if ($choice -ne '0') {
+            Write-Host ''
+            $null = Read-Host 'Press Enter to continue'
+        }
+    }
+}
+
+Export-ModuleMember -Function 'Invoke-PATerminalMenu'
+) {
+        Write-Host 'Installation cancelled.' -ForegroundColor Yellow
         return
     }
 
