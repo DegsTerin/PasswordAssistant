@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 
 $moduleRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $moduleRoot 'Credentials\CredentialManager.psm1') -Force
 Import-Module (Join-Path $moduleRoot 'Credentials\CredentialService.psm1') -Force
 Import-Module (Join-Path $moduleRoot 'Input\KeyboardInput.psm1') -Force
 Import-Module (Join-Path $moduleRoot 'Hotkeys\GlobalHotkeyListener.psm1') -Force
@@ -119,7 +120,7 @@ function Update-PACredentialFromMenu {
     }
 
     try {
-        if ($changePassword -match '^(y|yes)
+        if ($changePassword -match '^(y|yes)$') {
             $password = Read-Host 'New password' -AsSecureString
             try {
                 if ($password.Length -eq 0) {
