@@ -37,10 +37,10 @@ Password characters are read from SecureString into a short-lived unmanaged buff
 
 - Windows does not provide an atomic operation that binds SendInput to a specific window handle. A foreground-window change can still occur between validation and input. The application checks the target before and after password input, but this cannot eliminate every focus-change race.
 - If the target changes during password input, the application reports the focus change. Some or all of the password may already have reached the target application.
-- Windows applies User Interface Privilege Isolation (UIPI) to processes that run with different integrity levels. When PasswordAssistant runs without elevation and the target application runs as administrator, Windows can block the `SendInput` events. Password input and global-shortcut-triggered input may therefore fail in this situation.
-- To send input to an elevated target application, run PasswordAssistant as administrator too. This is required only when the target application is elevated. Do not run PasswordAssistant as administrator by default. When both applications run without elevation, PasswordAssistant should also run without elevation.
-- Running PasswordAssistant as administrator does not guarantee input will work in every protected context. Secure desktops, protected fields, remote sessions, and application-specific security controls may still reject simulated input.
-- Secure desktops, protected fields, remote sessions, and application-specific security controls may reject simulated input.
+- Windows applies User Interface Privilege Isolation (UIPI) to processes that run at different integrity levels. A process that runs without elevation cannot reliably send simulated keyboard input to a target process that runs as administrator. Windows may block the SendInput events.
+- This UIPI restriction affects both manual password input (option 6) and global-shortcut-triggered password input (option 8). For example, if PasswordAssistant runs in a normal PowerShell window and the target is an elevated PowerShell window, input may be blocked.
+- To send input to an elevated target application, run PasswordAssistant as administrator too. This is required only for that use case. Do not run PasswordAssistant as administrator by default. For ordinary applications that run without elevation, run PasswordAssistant without elevation.
+- Running PasswordAssistant as administrator does not guarantee input in every protected context. Secure desktops, protected fields, remote sessions, and application-specific security controls may still reject simulated input.
 - Some keyboard layouts use dead keys, multi-character mappings, or input methods that do not map a password character to one virtual key. Those characters are not supported by this input method.
 - The application does not inspect the target field or verify that the target is a password field.
 
@@ -59,3 +59,30 @@ Use this feature only when the intended application and input field are visible 
 9. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
 
 A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode.
+
+## Recommended shortcut combinations
+
+There is no key combination that is guaranteed to be unused by every Windows application, Linux desktop environment, or other program. Applications can register their own shortcuts, and system shortcuts vary by operating system and desktop environment.
+
+For this application, a practical starting point is:
+
+- Ctrl+Alt+Shift+F9
+- Ctrl+Alt+Shift+F10
+- Ctrl+Alt+Shift+F11
+- Ctrl+Alt+Shift+F12
+
+Using three modifiers with a function key is generally less likely to conflict with common application shortcuts than using Ctrl or Alt with a letter. These combinations are recommendations, not a guarantee that they are free on every computer. Check the shortcuts used by your own applications and test each combination before relying on it.
+
+Avoid common system and application shortcuts, including:
+
+- Alt+Tab and Alt+F4.
+- Windows-key combinations.
+- Ctrl+C, Ctrl+V, and Ctrl+X.
+- Ctrl+Shift+Esc.
+- Ctrl+Alt+Delete.
+- Ctrl+Alt+F1 through Ctrl+Alt+F6, which are commonly used to switch virtual consoles in Linux environments.
+- Ctrl+Alt+T, which is commonly used to open a terminal in Linux desktop environments.
+
+PasswordAssistant registers its global shortcuts on the Windows computer where it runs. When you use SSH to access a Linux system, the shortcut is still handled by the local Windows system. The Linux system's desktop shortcuts do not register the PasswordAssistant hotkey, but shortcuts that are handled by the local Windows system or the active terminal application can still conflict.
+
+If a combination is already registered by Windows or another application, registration may fail or the other application may receive the shortcut. Choose another combination in that case.
