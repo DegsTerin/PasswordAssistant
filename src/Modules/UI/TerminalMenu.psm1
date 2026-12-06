@@ -411,7 +411,41 @@ function Set-PACredentialShortcutFromMenu {
         Write-Host "Shortcut $($definition.Canonical) assigned." -ForegroundColor Green
     }
     catch {
-        Write-Host 'The shortcut could not be assigned. Check its format and ensure it is not already in use.' -ForegroundColor Red
+        Write-Host ("The shortcut could not be assigned. Reason: {0}" -f $_.Exception.Message) -ForegroundColor Red
+    }
+}
+
+function Invoke-PACredentialHotkey {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [psobject] $Credential,
+
+        [ValidateRange(0, 30)]
+        [int] $DelaySeconds = 3
+    )
+
+    $stored = Get-PAStoredCredential -TargetName $Credential.TargetName
+
+    if ($null -eq $stored) {
+        Write-Host ("Stored password missing for {0}." -f $Credential.Name) -ForegroundColor Red
+        return
+    }
+
+    try {
+        Write-Host ("Shortcut detected for {0}. Password input starts in {1} seconds." -f $Credential.Name, $DelaySeconds) -ForegroundColor Yellow
+        if ($DelaySeconds -gt 0) {
+            Start-Sleep -Seconds $DelaySeconds
+        }
+
+        Send-PAPassword -Password $stored.Password
+        Write-Host ("Password input completed for {0}." -f $Credential.Name) -ForegroundColor Green
+    }
+    catch {
+        Write-Host ("Password input failed for {0}. Reason: {1}" -f $Credential.Name, $_.Exception.Message) -ForegroundColor Red
+    }
+    finally {
+        $stored.Password.Dispose()
     }
 }
 
@@ -448,7 +482,7 @@ function Start-PAGlobalHotkeyMode {
         $listener = Start-PAGlobalHotkeyListener -Ids $ids.ToArray() -Modifiers $modifiers.ToArray() -VirtualKeys $virtualKeys.ToArray() -Confirm:$false
     }
     catch {
-        Write-Host 'Global shortcuts could not be activated. A shortcut may already be in use.' -ForegroundColor Red
+        Write-Host ("Global shortcuts could not be activated. Reason: {0}" -f $_.Exception.Message) -ForegroundColor Red
         return
     }
 
@@ -461,22 +495,7 @@ function Start-PAGlobalHotkeyMode {
 
             while ($listener.TryDequeue([ref]$hotkeyId)) {
                 $credential = $credentialLookup[$hotkeyId]
-                $stored = Get-PAStoredCredential -TargetName $credential.TargetName
-
-                if ($null -eq $stored) {
-                    Write-Host "Stored password missing for $($credential.Name)." -ForegroundColor Red
-                    continue
-                }
-
-                try {
-                    Send-PAPassword -Password $stored.Password
-                }
-                catch {
-                    Write-Host "Password input failed for $($credential.Name). Check the active window." -ForegroundColor Red
-                }
-                finally {
-                    $stored.Password.Dispose()
-                }
+                Invoke-PACredentialHotkey -Credential $credential -DelaySeconds 3
             }
 
             if ([Console]::KeyAvailable) {
