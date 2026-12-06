@@ -14,7 +14,8 @@ The application then:
 6. Maps each password character to a virtual key and the required modifier keys for the target keyboard layout.
 7. Sends key-down and key-up events through the Windows SendInput API.
 8. Checks that the foreground window has not changed.
-9. Sends Enter only after the password input call reports success and the foreground window still matches.
+
+The application does not press Enter or submit the form. The user remains in control of the next action.
 
 The password is not copied to the clipboard. The input sequence does not use Unicode packet events. It uses virtual-key events so that console applications can process the input as keyboard activity.
 
@@ -35,7 +36,7 @@ Password characters are read from SecureString into a short-lived unmanaged buff
 ## Important limitations
 
 - Windows does not provide an atomic operation that binds SendInput to a specific window handle. A foreground-window change can still occur between validation and input. The application checks the target before and after password input, but this cannot eliminate every focus-change race.
-- If the target changes after the password is sent, Enter is not sent. The password may already have reached the wrong application if focus changed during the SendInput call.
+- If the target changes during password input, the application reports the focus change. Some or all of the password may already have reached the target application.
 - UIPI can block input to an elevated application when PasswordAssistant is not elevated.
 - Secure desktops, protected fields, remote sessions, and application-specific security controls may reject simulated input.
 - Some keyboard layouts use dead keys, multi-character mappings, or input methods that do not map a password character to one virtual key. Those characters are not supported by this input method.
