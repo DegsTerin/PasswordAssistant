@@ -649,6 +649,7 @@ function Start-PAGlobalHotkeyMode {
             if ([Console]::KeyAvailable) {
                 $keyInfo = [Console]::ReadKey($true)
                 if ($keyInfo.Key -eq [ConsoleKey]::Escape) {
+                    $script:PAActionCancelled = $true
                     break
                 }
             }
