@@ -43,7 +43,9 @@ Describe 'Numbered credential selection' {
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
             )
-            Mock Read-Host { '2' }
+            Mock Read-PAConsoleKey {
+                [System.ConsoleKeyInfo]::new([char]'2', [System.ConsoleKey]::D2, $false, $false, $false)
+            }
             $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected.Name | Should -Be 'Zulu'
             $selected.Id | Should -Be '00000000-0000-0000-0000-000000000002'
@@ -56,7 +58,9 @@ Describe 'Numbered credential selection' {
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
             )
-            Mock Read-Host { '0' }
+            Mock Read-PAConsoleKey {
+                [System.ConsoleKeyInfo]::new([char]27, [System.ConsoleKey]::Escape, $false, $false, $false)
+            }
             $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected | Should -BeNullOrEmpty
         }
@@ -68,10 +72,12 @@ Describe 'Numbered credential selection' {
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
             )
-            $script:responses = [System.Collections.Generic.Queue[string]]::new()
-            $script:responses.Enqueue('9')
-            $script:responses.Enqueue('1')
-            Mock Read-Host { $script:responses.Dequeue() }
+            $script:responses = [System.Collections.Generic.Queue[System.ConsoleKeyInfo]]::new()
+            $script:responses.Enqueue([System.ConsoleKeyInfo]::new([char]'9', [System.ConsoleKey]::D9, $false, $false, $false))
+            $script:responses.Enqueue([System.ConsoleKeyInfo]::new([char]13, [System.ConsoleKey]::Enter, $false, $false, $false))
+            $script:responses.Enqueue([System.ConsoleKeyInfo]::new([char]'1', [System.ConsoleKey]::D1, $false, $false, $false))
+            $script:responses.Enqueue([System.ConsoleKeyInfo]::new([char]13, [System.ConsoleKey]::Enter, $false, $false, $false))
+            Mock Read-PAConsoleKey { $script:responses.Dequeue() }
             $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected.Name | Should -Be 'Alpha'
         }
