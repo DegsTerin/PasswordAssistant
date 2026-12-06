@@ -97,6 +97,38 @@ Describe 'Numbered credential selection' {
     }
 }
 
+Describe 'Menu cancellation flow' {
+    It 'returns directly to the main menu when credential selection is cancelled' {
+        InModuleScope TerminalMenu {
+            $script:readHostResponses = [System.Collections.Generic.Queue[string]]::new()
+            $script:readHostResponses.Enqueue('3')
+            $script:readHostResponses.Enqueue('0')
+
+            $records = @(
+                [pscustomobject]@{
+                    Id = '00000000-0000-0000-0000-000000000001'
+                    Name = 'Alpha'
+                    Category = 'Personal'
+                    Shortcut = ''
+                    TargetName = 'PasswordAssistant:synthetic-alpha'
+                }
+            )
+
+            Mock Read-Host { $script:readHostResponses.Dequeue() }
+            Mock Read-PAConsoleKey {
+                [System.ConsoleKeyInfo]::new([char]27, [System.ConsoleKey]::Escape, $false, $false, $false)
+            }
+            Mock Clear-Host {}
+            Mock Get-PACredential { $records }
+
+            Invoke-PATerminalMenu
+
+            Should -Invoke Read-PAConsoleKey -Times 1 -Exactly
+            Should -Invoke Read-Host -Times 2 -Exactly
+        }
+    }
+}
+
 Describe 'Global shortcut definitions' {
     It 'parses Ctrl+Alt+Shift+F11 into the expected Windows key definition' {
         InModuleScope TerminalMenu {
