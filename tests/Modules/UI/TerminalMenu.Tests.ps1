@@ -52,7 +52,7 @@ Describe 'Numbered credential selection' {
         }
     }
 
-    It 'returns null when selection is cancelled with zero' {
+    It 'returns null when selection is cancelled with Escape' {
         InModuleScope TerminalMenu {
             $records = @(
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
