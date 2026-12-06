@@ -635,7 +635,7 @@ function Install-PAPasswordAssistant {
     Write-Host ''
     Write-Host 'What the installer does:'
     Write-Host '  1. Checks for PowerShell 7.4 or later and Git.'
-    Write-Host '  2. Clones the main branch to:'
+    Write-Host '  2. Clones or updates the main branch in:'
     Write-Host '     %LOCALAPPDATA%\Programs\PasswordAssistant'
     Write-Host '  3. Configures the pa command in your PowerShell 7 profile.'
     Write-Host ''
