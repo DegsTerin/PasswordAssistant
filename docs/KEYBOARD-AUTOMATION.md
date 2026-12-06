@@ -50,7 +50,7 @@ Use this feature only when the intended application and input field are visible 
 
 1. Select **Configure a global shortcut** in the terminal menu.
 2. Choose a credential.
-3. When prompted, press the desired key combination. Prefer Ctrl+Alt+Shift with F9-F12, A-Z, or 0-9. Supported modifier keys are Ctrl, Alt, and Shift. Supported primary keys are A-Z, 0-9, and F1-F12.
+3. When prompted, press the desired key combination. Ctrl, Alt, and Shift are all required. Use exactly one primary key: F1-F12, A-Z, or 0-9. Prefer F1-F12, then A-Z, then 0-9.
 4. Check the detected combination before it is saved.
 5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel. During credential selection, press Escape to cancel.
 6. Select **Activate global shortcuts**.
@@ -66,11 +66,11 @@ There is no key combination that is guaranteed to be unused by every Windows app
 
 Prefer these combinations, in this order:
 
-1. **Ctrl+Alt+Shift+F9 through Ctrl+Alt+Shift+F12.**
+1. **Ctrl+Alt+Shift+F1 through Ctrl+Alt+Shift+F12.**
 2. **Ctrl+Alt+Shift+A through Ctrl+Alt+Shift+Z.**
 3. **Ctrl+Alt+Shift+0 through Ctrl+Alt+Shift+9.**
 
-Using three modifiers makes accidental activation less likely than using a single modifier with a letter, number, or function key. Function keys F9-F12 are the preferred starting point. The letter and number combinations are alternatives when those function-key combinations are already in use.
+All three modifiers are mandatory. Using Ctrl+Alt+Shift reduces the chance of accidental activation. Function keys F1-F12 are the preferred starting point. The letter and number combinations are alternatives when those function-key combinations are already in use.
 
 These are recommendations, not a guarantee that a combination is free on every computer. Check shortcuts used by Windows, the active terminal, desktop environments, and other applications. Test each combination before relying on it.
 
