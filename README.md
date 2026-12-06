@@ -119,15 +119,15 @@ pwsh -NoProfile -File ./src/PasswordAssistant.ps1
 
 ## Credential selection
 
-Credential lists display a sequential number and the full credential ID. Use the number when prompted to select a credential. Enter `0` to cancel. The credential ID remains available for diagnostics and internal operations.
+Credential lists display a sequential number and the full credential ID. Use the number when prompted to select a credential. Press `Escape` to cancel. The credential ID remains available for diagnostics and internal operations.
 
 ## Global shortcuts
 
-Select **Configure a global shortcut**, choose a credential, and press the desired key combination when prompted. Do not type the shortcut name. Press Backspace during capture to remove the current shortcut, or Escape to cancel. A combination can be assigned to only one credential.
+Select **Configure a global shortcut**, choose a credential, and press the desired key combination when prompted. Prefer **Ctrl+Alt+Shift+F9 through F12**, then **Ctrl+Alt+Shift+A through Z**, or **Ctrl+Alt+Shift+0 through 9**. Do not type the shortcut name. Press Backspace during capture to remove the current shortcut, or Escape to cancel. A combination can be assigned to only one credential.
 
 Select **Activate global shortcuts** to enter shortcut-listening mode. Press the configured combination in another application to start password input after a three-second delay. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
 
-See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, recommended combinations, keyboard layout requirements, and input limitations.
+See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, recommended combinations, keyboard layout requirements, and input limitations. No combination is guaranteed to be unused by every application or operating system.
 
 ## Running PasswordAssistant with elevated applications
 
