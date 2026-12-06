@@ -51,7 +51,9 @@ The installer clones the `main` branch into:
 
 It then configures the `pa` command in the current user's PowerShell profile. It does not install PowerShell or Git. It does not change the machine-wide PATH, change the execution policy permanently, or require administrator privileges.
 
-If the installation directory already contains a PasswordAssistant Git repository, the installer reuses that directory and configures the command. It does not pull or update the existing repository. Update an existing clone with Git commands instead.
+If the installation directory already contains this repository, the installer updates the existing clean `main` branch with a fast-forward-only pull before configuring the command. It checks the remote, branch, and working-tree status first. If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
+
+After the update, close the current application and open a new PowerShell 7 terminal before running `pa`. This loads the updated application modules.
 
 If the destination directory exists but is not a Git repository, the installer stops. It does not overwrite that directory.
 
@@ -92,9 +94,9 @@ The setup applies only to the current user. It does not install the application,
 
 If PasswordAssistant is already running, select **9. Install PasswordAssistant** from the terminal menu. The application explains what the installer will do and asks for confirmation before it starts.
 
-The installer checks for PowerShell 7.4 or later and Git. It clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not already contain a Git repository. It then configures the `pa` command in the current user's PowerShell 7 profile.
+The installer checks for PowerShell 7.4 or later and Git. It clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not exist. If the destination already contains this repository, it checks the remote, branch, and working-tree status, then updates the clean `main` branch with a fast-forward-only pull.
 
-If that directory already contains a Git repository, the installer reuses it without updating it. If the directory exists but is not a Git repository, the installer stops without overwriting it.
+If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
 Administrator privileges are not required. The installer does not install PowerShell or Git. After it completes, open a new PowerShell 7 terminal and run `pa`.
 
