@@ -629,7 +629,7 @@ function Install-PAPasswordAssistant {
     $installerPath = Join-Path $projectRoot 'Install-PasswordAssistant.cmd'
 
     Write-Host ''
-    Write-Host 'INSTALL PASSWORDASSISTANT' -ForegroundColor Cyan
+    Write-Host 'INSTALL OR REINSTALL PASSWORDASSISTANT' -ForegroundColor Cyan
     Write-Host ''
     Write-Host 'This installer prepares PasswordAssistant for the current Windows user.'
     Write-Host ''
@@ -693,7 +693,7 @@ function Invoke-PATerminalMenu {
         Write-Host '  6. Type password'
         Write-Host '  7. Configure a global shortcut'
         Write-Host '  8. Activate global shortcuts'
-        Write-Host '  9. Install PasswordAssistant'
+        Write-Host '  9. Install or reinstall PasswordAssistant'
         Write-Host '  0. Exit'
         Write-Host ''
 
