@@ -54,9 +54,10 @@ Describe 'Numbered credential selection' {
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000002'; Name = 'Zulu'; Category = 'Work'; Shortcut = '' },
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000001'; Name = 'Alpha'; Category = 'Personal'; Shortcut = 'Ctrl+Alt+1' }
             )
-            Mock Read-PAConsoleKey {
-                [System.ConsoleKeyInfo]::new([char]'2', [System.ConsoleKey]::D2, $false, $false, $false)
-            }
+            $script:responses = [System.Collections.Generic.Queue[System.ConsoleKeyInfo]]::new()
+            $script:responses.Enqueue([System.ConsoleKeyInfo]::new([char]'2', [System.ConsoleKey]::D2, $false, $false, $false))
+            $script:responses.Enqueue([System.ConsoleKeyInfo]::new([char]13, [System.ConsoleKey]::Enter, $false, $false, $false))
+            Mock Read-PAConsoleKey { $script:responses.Dequeue() }
             $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected.Name | Should -Be 'Zulu'
             $selected.Id | Should -Be '00000000-0000-0000-0000-000000000002'
