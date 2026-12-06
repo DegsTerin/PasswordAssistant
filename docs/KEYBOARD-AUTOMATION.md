@@ -58,7 +58,7 @@ Use this feature only when the intended application and input field are visible 
 8. Press the configured shortcut. Password input starts after a three-second delay.
 9. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
 
-A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode.
+A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode. Shortcuts saved by earlier versions that do not include all three modifiers must be configured again using Ctrl+Alt+Shift.
 
 ## Recommended shortcut combinations
 
