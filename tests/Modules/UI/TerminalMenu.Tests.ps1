@@ -85,19 +85,20 @@ Describe 'Numbered credential selection' {
 }
 
 Describe 'Global shortcut definitions' {
-    It 'parses Ctrl+Alt+F11 into the expected Windows key definition' {
+    It 'parses Ctrl+Alt+Shift+F11 into the expected Windows key definition' {
         InModuleScope TerminalMenu {
-            $definition = ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+F11'
-            $definition.Canonical | Should -Be 'Ctrl+Alt+F11'
-            $definition.Modifiers | Should -Be 3
+            $definition = ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+Shift+F11'
+            $definition.Canonical | Should -Be 'Ctrl+Alt+Shift+F11'
+            $definition.Modifiers | Should -Be 7
             $definition.VirtualKey | Should -Be 122
         }
     }
 
-    It 'rejects shortcuts without a modifier or with multiple keys' {
+    It 'rejects shortcuts that do not use all three required modifiers or contain multiple keys' {
         InModuleScope TerminalMenu {
-            { ConvertTo-PAHotkeyDefinition -Shortcut 'F11' } | Should -Throw
-            { ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+F11+A' } | Should -Throw
+            { ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+F11' } | Should -Throw
+            { ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+Shift+F11+A' } | Should -Throw
+            { ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+Shift+F13' } | Should -Throw
         }
     }
 
@@ -133,7 +134,7 @@ Describe 'Global shortcut definitions' {
 }
 
 Describe 'Global shortcut keyboard capture' {
-    It 'recognises Ctrl+Alt+F11 from the pressed key information' {
+    It 'recognises Ctrl+Alt+Shift+F11 from the pressed key information' {
         InModuleScope TerminalMenu {
             $keyInfo = [System.ConsoleKeyInfo]::new(
                 [char]0,
@@ -146,11 +147,11 @@ Describe 'Global shortcut keyboard capture' {
             $selection = ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo
 
             $selection.Action | Should -Be 'Assign'
-            $selection.Shortcut | Should -Be 'Ctrl+Alt+F11'
+            $selection.Shortcut | Should -Be 'Ctrl+Alt+Shift+F11'
         }
     }
 
-    It 'recognises Ctrl+Alt+A from the pressed key information' {
+    It 'recognises Ctrl+Alt+Shift+A from the pressed key information' {
         InModuleScope TerminalMenu {
             $keyInfo = [System.ConsoleKeyInfo]::new(
                 [char]1,
@@ -163,7 +164,7 @@ Describe 'Global shortcut keyboard capture' {
             $selection = ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo
 
             $selection.Action | Should -Be 'Assign'
-            $selection.Shortcut | Should -Be 'Ctrl+Alt+A'
+            $selection.Shortcut | Should -Be 'Ctrl+Alt+Shift+A'
         }
     }
 
@@ -215,12 +216,26 @@ Describe 'Global shortcut keyboard capture' {
             $selection = Read-PAHotkeyFromKeyboard
 
             $selection.Action | Should -Be 'Assign'
-            $selection.Shortcut | Should -Be 'Ctrl+Alt+F11'
+            $selection.Shortcut | Should -Be 'Ctrl+Alt+Shift+F11'
             Should -Invoke Read-PAConsoleKey -Times 1 -Exactly
         }
     }
 
-    It 'rejects shortcut keys without a modifier' {
+    It 'rejects a captured combination when Shift is missing' {
+        InModuleScope TerminalMenu {
+            $keyInfo = [System.ConsoleKeyInfo]::new(
+                [char]0,
+                [System.ConsoleKey]::F11,
+                $false,
+                $true,
+                $true
+            )
+
+            { ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo } | Should -Throw '*Ctrl, Alt, and Shift*'
+        }
+    }
+
+    It 'rejects shortcut keys without the required modifiers' {
         InModuleScope TerminalMenu {
             $keyInfo = [System.ConsoleKeyInfo]::new(
                 [char]'A',
@@ -230,7 +245,7 @@ Describe 'Global shortcut keyboard capture' {
                 $false
             )
 
-            { ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo } | Should -Throw '*modifier key*'
+            { ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo } | Should -Throw '*Ctrl, Alt, and Shift*'
         }
     }
 }
