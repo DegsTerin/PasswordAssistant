@@ -58,7 +58,7 @@ function Read-PACredentialSelection {
     )
 
     $inputBuilder = [System.Text.StringBuilder]::new()
-    Write-Host -NoNewline "$Prompt (Esc to cancel): "
+    Write-Host -NoNewline "$Prompt (Esc to cancel): " -ForegroundColor Yellow
 
     while ($true) {
         $keyInfo = Read-PAConsoleKey
@@ -525,7 +525,7 @@ function Set-PACredentialShortcutFromMenu {
         return
     }
 
-    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number'
+    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to configure'
     if ($null -eq $selected) {
         return
     }
