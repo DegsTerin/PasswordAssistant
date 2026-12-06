@@ -594,7 +594,7 @@ function Start-PAGlobalHotkeyMode {
     }
 
     Write-Host ''
-    Write-Host 'Global shortcuts are active. Press the Esc key in this terminal to stop.' -ForegroundColor Green
+    Write-Host 'Global shortcuts are active. Press the Escape (Esc) key in this terminal to interrupt.' -ForegroundColor Green
 
     try {
         while ($true) {
