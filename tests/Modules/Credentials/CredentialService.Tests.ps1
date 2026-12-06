@@ -36,6 +36,13 @@ Describe 'Credential lifecycle service' {
             $storedUpdated.Password.Length | Should -Be $replacementPassword.Length
             $storedUpdated.Password.Dispose()
 
+            Set-PACredential -Id ([guid]$created.Id) -Name 'Updated service account' -Category 'Updated' -UserName 'updated-synthetic-user' -Confirm:$false | Out-Null
+
+            $storedUserNameUpdated = Get-PAStoredCredential -TargetName $created.TargetName
+            $storedUserNameUpdated.UserName | Should -Be 'updated-synthetic-user'
+            $storedUserNameUpdated.Password.Length | Should -Be $replacementPassword.Length
+            $storedUserNameUpdated.Password.Dispose()
+
             Remove-PACredential -Id ([guid]$created.Id) -Confirm:$false | Should -BeTrue
             Get-PAStoredCredential -TargetName $created.TargetName | Should -BeNullOrEmpty
         }
