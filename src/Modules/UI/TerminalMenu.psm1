@@ -738,20 +738,34 @@ function Invoke-PATerminalMenu {
 
         $choice = Read-Host 'Select an option'
 
-        switch ($choice) {
-            '1' { Show-PACredentialList }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Update-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Send-PACredentialFromMenu }
-            '7' { Set-PACredentialShortcutFromMenu }
-            '8' { Start-PAGlobalHotkeyMode }
-            '9' { Install-PAPasswordAssistant }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
+        if ($choice -eq '0') {
+            return
         }
 
+        if ($choice -notin @('1', '2', '3', '4', '5', '6', '7', '8', '9')) {
+            Write-Host 'Invalid option.' -ForegroundColor Yellow
+            Start-Sleep -Milliseconds 800
+            continue
+        }
+
+        do {
+            switch ($choice) {
+                '1' { Show-PACredentialList }
+                '2' { Add-PACredentialFromMenu }
+                '3' { Update-PACredentialFromMenu }
+                '4' { Remove-PACredentialFromMenu }
+                '5' { Search-PACredentialFromMenu }
+                '6' { Send-PACredentialFromMenu }
+                '7' { Set-PACredentialShortcutFromMenu }
+                '8' { Start-PAGlobalHotkeyMode }
+                '9' { Install-PAPasswordAssistant }
+            }
+
+            Write-Host ''
+            Write-Host 'Press Enter to continue or Esc to cancel.' -ForegroundColor Yellow
+            $continuationKey = Read-PAConsoleKey
+        }
+        while ($continuationKey.Key -eq [System.ConsoleKey]::Enter -and $continuationKey.Modifiers -eq 0)
     }
 }
 
