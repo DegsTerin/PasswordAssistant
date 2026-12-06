@@ -771,6 +771,10 @@ function Invoke-PATerminalMenu {
                 continue MenuLoop
             }
 
+            if ($choice -eq '9') {
+                continue MenuLoop
+            }
+
             do {
                 Write-Host ''
                 Write-Host 'Press Enter to continue or Esc to cancel.' -ForegroundColor Yellow
