@@ -114,7 +114,7 @@ Describe 'Global shortcut definitions' {
             Mock Send-PAPassword {}
 
             try {
-                Invoke-PACredentialHotkey -Credential $credential
+                Invoke-PACredentialHotkey -CredentialRecord $credential
 
                 Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 3 }
                 Should -Invoke Send-PAPassword -Times 1 -Exactly
