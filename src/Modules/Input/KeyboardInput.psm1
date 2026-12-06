@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 $nativeSource = @'
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security;
 
@@ -49,9 +50,18 @@ namespace PasswordAssistant.Input
     public static class KeyboardAutomation
     {
         private const UInt32 InputKeyboard = 1;
-        private const UInt32 KeyEventUnicode = 0x0004;
         private const UInt32 KeyEventKeyUp = 0x0002;
-        private const UInt16 VirtualKeyReturn = 0x000D;
+
+        private const UInt16 VirtualKeyReturn = 0x0D;
+        private const UInt16 VirtualKeyShift = 0x10;
+        private const UInt16 VirtualKeyControl = 0x11;
+        private const UInt16 VirtualKeyMenu = 0x12;
+        private const UInt16 VirtualKeyRightMenu = 0xA5;
+        private const UInt16 VirtualKeyCapital = 0x14;
+
+        private const Int16 ShiftStateShift = 0x01;
+        private const Int16 ShiftStateControl = 0x02;
+        private const Int16 ShiftStateAlt = 0x04;
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
@@ -62,25 +72,137 @@ namespace PasswordAssistant.Input
         [DllImport("user32.dll", SetLastError = true)]
         private static extern UInt32 GetWindowThreadProcessId(IntPtr window, out UInt32 processId);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetKeyboardLayout(UInt32 threadId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "VkKeyScanExW", SetLastError = true)]
+        private static extern Int16 VkKeyScanEx(Char character, IntPtr keyboardLayout);
+
+        [DllImport("user32.dll")]
+        private static extern Int16 GetKeyState(Int32 virtualKey);
+
+        [DllImport("user32.dll")]
+        private static extern Int16 GetAsyncKeyState(Int32 virtualKey);
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern UInt32 SendInput(UInt32 inputCount, NativeInput[] inputs, Int32 inputSize);
 
-        private static NativeInput CreateInput(UInt16 scanCode, UInt32 flags)
+        private static NativeInput CreateInput(UInt16 virtualKey, bool keyUp)
         {
             NativeInput input = new NativeInput();
             input.Type = InputKeyboard;
             input.Data.Keyboard = new KeyboardInput();
-            input.Data.Keyboard.ScanCode = scanCode;
-            input.Data.Keyboard.Flags = flags;
+            input.Data.Keyboard.VirtualKey = virtualKey;
+            input.Data.Keyboard.Flags = keyUp ? KeyEventKeyUp : 0;
             return input;
         }
 
-        private static void SendOrThrow(NativeInput[] inputs)
+        private static void AppendInput(
+            NativeInput[] inputs,
+            ref Int32 inputCount,
+            UInt16 virtualKey,
+            bool keyUp)
         {
-            UInt32 sent = SendInput((UInt32)inputs.Length, inputs, Marshal.SizeOf(typeof(NativeInput)));
+            if (inputCount >= inputs.Length)
+                throw new InvalidOperationException("The keyboard input sequence exceeded its allocated capacity.");
 
-            if (sent != inputs.Length)
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows did not accept the complete keyboard input sequence.");
+            inputs[inputCount++] = CreateInput(virtualKey, keyUp);
+        }
+
+        private static void AppendCharacter(
+            NativeInput[] inputs,
+            ref Int32 inputCount,
+            Char character,
+            IntPtr keyboardLayout,
+            bool capsLockEnabled)
+        {
+            Int16 mapping = VkKeyScanEx(character, keyboardLayout);
+
+            if (mapping == -1)
+                throw new NotSupportedException("A password character cannot be produced by the active keyboard layout. No password input was sent.");
+
+            UInt16 mappedValue = unchecked((UInt16)mapping);
+            UInt16 virtualKey = (UInt16)(mappedValue & 0x00FF);
+            Int16 shiftState = (Int16)((mappedValue >> 8) & 0x00FF);
+
+            if ((shiftState & ~0x07) != 0)
+                throw new NotSupportedException("The active keyboard layout requires an unsupported modifier state. No password input was sent.");
+
+            if (capsLockEnabled && Char.IsLetter(character))
+                shiftState ^= ShiftStateShift;
+
+            UInt16[] modifiers = new UInt16[3];
+            Int32 modifierCount = 0;
+
+            bool requiresControl = (shiftState & ShiftStateControl) != 0;
+            bool requiresAlt = (shiftState & ShiftStateAlt) != 0;
+
+            if (requiresControl && requiresAlt)
+            {
+                modifiers[modifierCount++] = 0xA2; // Left Control
+                modifiers[modifierCount++] = VirtualKeyRightMenu;
+            }
+            else
+            {
+                if (requiresControl)
+                    modifiers[modifierCount++] = VirtualKeyControl;
+
+                if (requiresAlt)
+                    modifiers[modifierCount++] = VirtualKeyMenu;
+            }
+
+            if ((shiftState & ShiftStateShift) != 0)
+                modifiers[modifierCount++] = VirtualKeyShift;
+
+            for (Int32 index = 0; index < modifierCount; index++)
+                AppendInput(inputs, ref inputCount, modifiers[index], false);
+
+            AppendInput(inputs, ref inputCount, virtualKey, false);
+            AppendInput(inputs, ref inputCount, virtualKey, true);
+
+            for (Int32 index = modifierCount - 1; index >= 0; index--)
+                AppendInput(inputs, ref inputCount, modifiers[index], true);
+
+            Array.Clear(modifiers, 0, modifiers.Length);
+        }
+
+        private static void EnsureModifierKeysAreReleased()
+        {
+            UInt16[] modifierKeys = new UInt16[]
+            {
+                VirtualKeyShift,
+                VirtualKeyControl,
+                VirtualKeyMenu
+            };
+
+            try
+            {
+                foreach (UInt16 virtualKey in modifierKeys)
+                {
+                    if ((GetAsyncKeyState(virtualKey) & 0x8000) != 0)
+                        throw new InvalidOperationException("Release all modifier keys before password input begins.");
+                }
+            }
+            finally
+            {
+                Array.Clear(modifierKeys, 0, modifierKeys.Length);
+            }
+        }
+
+        private static void SendOrThrow(NativeInput[] inputs, Int32 inputCount)
+        {
+            UInt32 sent = SendInput(
+                (UInt32)inputCount,
+                inputs,
+                Marshal.SizeOf(typeof(NativeInput)));
+
+            if (sent != inputCount)
+            {
+                Int32 errorCode = Marshal.GetLastWin32Error();
+                throw new Win32Exception(
+                    errorCode,
+                    "Windows did not accept the complete keyboard input sequence. Check the target application's security level and input restrictions.");
+            }
         }
 
         public static void TypePassword(SecureString password)
@@ -91,45 +213,62 @@ namespace PasswordAssistant.Input
             if (password.Length == 0)
                 throw new ArgumentException("The password cannot be empty.", "password");
 
+            EnsureModifierKeysAreReleased();
+
             IntPtr targetWindow = GetForegroundWindow();
 
             if (targetWindow == IntPtr.Zero)
                 throw new InvalidOperationException("There is no active target window.");
 
             UInt32 targetProcessId;
-            GetWindowThreadProcessId(targetWindow, out targetProcessId);
+            UInt32 targetThreadId = GetWindowThreadProcessId(targetWindow, out targetProcessId);
+
+            if (targetThreadId == 0 || targetProcessId == 0)
+                throw new InvalidOperationException("The active target window could not be identified.");
 
             if (targetProcessId == GetCurrentProcessId())
-                throw new InvalidOperationException("The terminal window is still active. Switch to the target application before typing.");
+                throw new InvalidOperationException("The PasswordAssistant terminal is still active. Switch to the target application before typing.");
 
+            IntPtr keyboardLayout = GetKeyboardLayout(targetThreadId);
+
+            if (keyboardLayout == IntPtr.Zero)
+                throw new InvalidOperationException("The target keyboard layout could not be identified.");
+
+            bool capsLockEnabled = (GetKeyState(VirtualKeyCapital) & 0x0001) != 0;
             IntPtr passwordPointer = IntPtr.Zero;
             NativeInput[] passwordInputs = null;
+            NativeInput[] enterInputs = null;
+            Int32 passwordInputCount = 0;
 
             try
             {
                 passwordPointer = Marshal.SecureStringToGlobalAllocUnicode(password);
-                int inputCount = checked(password.Length * 2);
-                passwordInputs = new NativeInput[inputCount];
+                Int32 maximumInputCount = checked(password.Length * 8);
+                passwordInputs = new NativeInput[maximumInputCount];
 
-                for (int index = 0; index < password.Length; index++)
+                for (Int32 index = 0; index < password.Length; index++)
                 {
-                    UInt16 character = (UInt16)Marshal.ReadInt16(passwordPointer, index * 2);
-                    passwordInputs[index * 2] = CreateInput(character, KeyEventUnicode);
-                    passwordInputs[index * 2 + 1] = CreateInput(character, KeyEventUnicode | KeyEventKeyUp);
+                    Char character = (Char)Marshal.ReadInt16(passwordPointer, index * 2);
+                    AppendCharacter(
+                        passwordInputs,
+                        ref passwordInputCount,
+                        character,
+                        keyboardLayout,
+                        capsLockEnabled);
                 }
 
                 if (GetForegroundWindow() != targetWindow)
                     throw new InvalidOperationException("The target window changed before password input. Operation cancelled.");
 
-                SendOrThrow(passwordInputs);
+                SendOrThrow(passwordInputs, passwordInputCount);
 
                 if (GetForegroundWindow() != targetWindow)
                     throw new InvalidOperationException("The target window changed after password input. Enter was not sent.");
 
-                NativeInput[] enterInputs = new NativeInput[2];
-                enterInputs[0] = CreateInput(VirtualKeyReturn, 0);
-                enterInputs[1] = CreateInput(VirtualKeyReturn, KeyEventKeyUp);
-                SendOrThrow(enterInputs);
+                enterInputs = new NativeInput[2];
+                enterInputs[0] = CreateInput(VirtualKeyReturn, false);
+                enterInputs[1] = CreateInput(VirtualKeyReturn, true);
+                SendOrThrow(enterInputs, enterInputs.Length);
             }
             finally
             {
@@ -138,6 +277,9 @@ namespace PasswordAssistant.Input
 
                 if (passwordInputs != null)
                     Array.Clear(passwordInputs, 0, passwordInputs.Length);
+
+                if (enterInputs != null)
+                    Array.Clear(enterInputs, 0, enterInputs.Length);
             }
         }
     }
