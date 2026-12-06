@@ -1,10 +1,21 @@
 BeforeAll {
+    # Remove every previously loaded copy so InModuleScope resolves one unambiguous module.
+    Get-Module -Name TerminalMenu |
+        Remove-Module -Force -ErrorAction SilentlyContinue
+
     $modulePath = Join-Path $PSScriptRoot '..\..\..\src\Modules\UI\TerminalMenu.psm1'
-    Import-Module $modulePath -Force
+    $modulePath = (Resolve-Path -LiteralPath $modulePath).Path
+    Import-Module $modulePath -Force -ErrorAction Stop
+
+    $loadedModules = @(Get-Module -Name TerminalMenu)
+    if ($loadedModules.Count -ne 1) {
+        throw "Expected exactly one TerminalMenu module to be loaded, but found $($loadedModules.Count)."
+    }
 }
 
 AfterAll {
-    Remove-Module -Name TerminalMenu -Force -ErrorAction SilentlyContinue
+    Get-Module -Name TerminalMenu |
+        Remove-Module -Force -ErrorAction SilentlyContinue
 }
 
 Describe 'Terminal user interface' {
@@ -226,7 +237,7 @@ Describe 'Global shortcut keyboard capture' {
             $keyInfo = [System.ConsoleKeyInfo]::new(
                 [char]0,
                 [System.ConsoleKey]::F11,
-                $true,
+                $false,
                 $true,
                 $true
             )
