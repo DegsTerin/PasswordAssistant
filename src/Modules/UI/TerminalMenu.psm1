@@ -1421,10 +1421,6 @@ function Invoke-PATerminalMenu {
             default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
         }
 
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
     }
 }
 
