@@ -65,6 +65,7 @@ function Read-PACredentialSelection {
 
         if ($keyInfo.Key -eq [System.ConsoleKey]::Escape -and $keyInfo.Modifiers -eq 0) {
             Write-Host ''
+            $script:PAActionCancelled = $true
             return $null
         }
 
@@ -507,6 +508,7 @@ function Read-PAHotkeyFromKeyboard {
         }
         else {
             Write-Host 'Shortcut configuration cancelled.' -ForegroundColor Yellow
+            $script:PAActionCancelled = $true
         }
 
         return $selection
@@ -748,6 +750,8 @@ function Invoke-PATerminalMenu {
             continue
         }
 
+        $script:PAActionCancelled = $false
+
         do {
             switch ($choice) {
                 '1' { Show-PACredentialList }
@@ -759,6 +763,11 @@ function Invoke-PATerminalMenu {
                 '7' { Set-PACredentialShortcutFromMenu }
                 '8' { Start-PAGlobalHotkeyMode }
                 '9' { Install-PAPasswordAssistant }
+            }
+
+            if ($script:PAActionCancelled) {
+                $script:PAActionCancelled = $false
+                break
             }
 
             do {
