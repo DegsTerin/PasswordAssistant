@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 
 set "REPOSITORY_URL=https://github.com/DegsTerin/PasswordAssistant.git"
 set "INSTALL_DIRECTORY=%LOCALAPPDATA%\Programs\PasswordAssistant"
@@ -62,19 +62,19 @@ if exist "%INSTALL_DIRECTORY%" (
     )
 
     for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" remote get-url origin 2^>nul') do set "REMOTE_URL=%%I"
-    if /i not "%REMOTE_URL%"=="%REPOSITORY_URL%" (
+    if /i not "!REMOTE_URL!"=="%REPOSITORY_URL%" (
         echo The existing repository does not use the expected GitHub remote.
         echo Expected: %REPOSITORY_URL%
-        echo Found: %REMOTE_URL%
+        echo Found: !REMOTE_URL!
         echo No files were changed.
         pause
         exit /b 1
     )
 
     for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" branch --show-current 2^>nul') do set "CURRENT_BRANCH=%%I"
-    if /i not "%CURRENT_BRANCH%"=="main" (
+    if /i not "!CURRENT_BRANCH!"=="main" (
         echo The existing repository is not on the main branch.
-        echo Current branch: %CURRENT_BRANCH%
+        echo Current branch: !CURRENT_BRANCH!
         echo Switch to main and run the installer again.
         echo No files were changed.
         pause
@@ -82,7 +82,7 @@ if exist "%INSTALL_DIRECTORY%" (
     )
 
     for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" status --porcelain 2^>nul') do set "WORKTREE_STATUS=dirty"
-    if defined WORKTREE_STATUS if /i "%WORKTREE_STATUS%"=="dirty" (
+    if defined WORKTREE_STATUS if /i "!WORKTREE_STATUS!"=="dirty" (
         echo The existing repository contains local changes.
         echo Commit, stash, or review those changes before updating.
         echo The installer will not overwrite local work.
