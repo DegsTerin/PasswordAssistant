@@ -172,10 +172,23 @@ function Update-PACredentialFromMenu {
     }
 
     $id = [guid]$selected.Id
+    $storedCredential = Get-PAStoredCredential -TargetName $selected.TargetName
+
+    if ($null -eq $storedCredential) {
+        Write-Host 'The stored password is missing. The credential cannot be edited safely.' -ForegroundColor Red
+        return
+    }
+
+    try {
+        $currentUserName = $storedCredential.UserName
+    }
+    finally {
+        $storedCredential.Password.Dispose()
+    }
 
     $name = Read-PAText -Prompt 'New name' -DefaultValue $selected.Name -MaximumLength 80
     $category = Read-PAText -Prompt 'New category' -DefaultValue $selected.Category -MaximumLength 60
-    $userName = Read-PAText -Prompt 'New user name' -DefaultValue $selected.UserName -MaximumLength 256
+    $userName = Read-PAText -Prompt 'New user name' -DefaultValue $currentUserName -MaximumLength 256
     $changePassword = Read-Host 'Change password as well? (y/N)'
 
     if (-not $PSCmdlet.ShouldProcess($selected.Name, 'Update credential')) {
