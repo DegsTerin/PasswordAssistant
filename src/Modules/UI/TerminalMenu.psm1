@@ -175,6 +175,7 @@ function Update-PACredentialFromMenu {
 
     $name = Read-PAText -Prompt 'New name' -DefaultValue $selected.Name -MaximumLength 80
     $category = Read-PAText -Prompt 'New category' -DefaultValue $selected.Category -MaximumLength 60
+    $userName = Read-PAText -Prompt 'New user name' -DefaultValue $selected.UserName -MaximumLength 256
     $changePassword = Read-Host 'Change password as well? (y/N)'
 
     if (-not $PSCmdlet.ShouldProcess($selected.Name, 'Update credential')) {
@@ -190,14 +191,14 @@ function Update-PACredentialFromMenu {
                     return
                 }
 
-                Set-PACredential -Id $id -Name $name -Category $category -Password $password -Confirm:$false
+                Set-PACredential -Id $id -Name $name -Category $category -UserName $userName -Password $password -Confirm:$false
             }
             finally {
                 $password.Dispose()
             }
         }
         else {
-            Set-PACredential -Id $id -Name $name -Category $category -Confirm:$false
+            Set-PACredential -Id $id -Name $name -Category $category -UserName $userName -Confirm:$false
         }
 
         Write-Host 'Credential updated successfully.' -ForegroundColor Green
