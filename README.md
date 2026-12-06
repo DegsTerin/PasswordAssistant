@@ -119,7 +119,7 @@ pwsh -NoProfile -File ./src/PasswordAssistant.ps1
 
 ## Credential selection
 
-Credential lists display a sequential number and the full credential ID. Use the number when prompted to select a credential. Press `Escape` to cancel. The credential ID remains available for diagnostics and internal operations.
+Credential lists display a sequential number and the full credential ID. Use the number when prompted to select a credential. Press `Escape` to cancel. After each menu action, press Enter to repeat that action or Escape to return to the main menu. The credential ID remains available for diagnostics and internal operations.
 
 ## Global shortcuts
 
