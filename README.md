@@ -129,6 +129,14 @@ Select **Activate global shortcuts** to enter shortcut-listening mode. Press the
 
 See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, keyboard layout requirements, and input limitations.
 
+### Running PasswordAssistant with elevated applications
+
+Windows applies User Interface Privilege Isolation (UIPI) to processes that run with different integrity levels. As a result, PasswordAssistant running without elevation cannot reliably send simulated keystrokes to an application running as administrator. The Windows `SendInput` API may be blocked in this situation.
+
+If you need to enter a password into an elevated application, start PasswordAssistant as administrator as well. This elevation is needed only for that use case. Do not run PasswordAssistant as administrator by default. For ordinary applications running without elevation, use PasswordAssistant without elevation.
+
+This limitation also applies to global shortcuts because the shortcut action uses the same keyboard input mechanism.
+
 ## Troubleshooting
 
 - If `pwsh.exe` is not found, install PowerShell 7.4 or later.
