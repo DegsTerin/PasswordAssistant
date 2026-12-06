@@ -13,6 +13,6 @@ try {
     Invoke-PATerminalMenu
 }
 catch {
-    Write-Error -Message 'PasswordAssistant could not start. No credential data was changed.'
+    Write-Error -Message ("PasswordAssistant could not start. No credential data was changed. Reason: {0}" -f $_.Exception.Message) -ErrorAction Continue
     exit 1
 }
