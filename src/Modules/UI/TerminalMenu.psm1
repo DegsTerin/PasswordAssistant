@@ -376,6 +376,585 @@ function ConvertTo-PAHotkeyDefinition {
     }
 }
 
+function Read-PAConsoleKey {
+    [CmdletBinding()]
+    param()
+
+    return [System.Console]::ReadKey($true)
+}
+
+function ConvertFrom-PAConsoleKeyInfo {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [System.ConsoleKeyInfo] $KeyInfo
+    )
+
+    if ($KeyInfo.Key -eq [System.ConsoleKey]::Escape -and $KeyInfo.Modifiers -eq 0) {
+        return [pscustomobject]@{
+            Action   = 'Cancel'
+            Shortcut = ''
+        }
+    }
+
+    if ($KeyInfo.Key -eq [System.ConsoleKey]::Backspace -and $KeyInfo.Modifiers -eq 0) {
+        return [pscustomobject]@{
+            Action   = 'Remove'
+            Shortcut = ''
+        }
+    }
+
+    $keyName = [string]$KeyInfo.Key
+
+    if ($keyName -match '^D([0-9])    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
+    param()
+
+    $credentials = @(Get-PACredential)
+    if ($credentials.Count -eq 0) {
+        Write-Host 'There are no credentials to configure.'
+        return
+    }
+
+    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number'
+    if ($null -eq $selected) {
+        return
+    }
+
+    $id = [guid]$selected.Id
+
+    $selection = Read-PAHotkeyFromKeyboard
+
+    if ($null -eq $selection -or $selection.Action -eq 'Cancel') {
+        return
+    }
+
+    try {
+        if ($selection.Action -eq 'Remove') {
+            if (-not $PSCmdlet.ShouldProcess($selected.Name, 'Remove global shortcut')) {
+                return
+            }
+
+            Set-PACredentialShortcut -Id $id -Shortcut '' -Confirm:$false | Out-Null
+            Write-Host 'Shortcut removed.' -ForegroundColor Green
+            return
+        }
+
+        $definition = ConvertTo-PAHotkeyDefinition -Shortcut $selection.Shortcut
+
+        if (-not $PSCmdlet.ShouldProcess($selected.Name, 'Assign global shortcut')) {
+            return
+        }
+
+        Set-PACredentialShortcut -Id $id -Shortcut $definition.Canonical -Confirm:$false | Out-Null
+        Write-Host "Shortcut $($definition.Canonical) assigned." -ForegroundColor Green
+    }
+    catch {
+        Write-Host ("The shortcut could not be assigned. Reason: {0}" -f $_.Exception.Message) -ForegroundColor Red
+    }
+}
+
+function Invoke-PACredentialHotkey {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [psobject] $Credential,
+
+        [ValidateRange(0, 30)]
+        [int] $DelaySeconds = 3
+    )
+
+    $stored = Get-PAStoredCredential -TargetName $Credential.TargetName
+
+    if ($null -eq $stored) {
+        Write-Host ("Stored password missing for {0}." -f $Credential.Name) -ForegroundColor Red
+        return
+    }
+
+    try {
+        Write-Host ("Shortcut detected for {0}. Password input starts in {1} seconds." -f $Credential.Name, $DelaySeconds) -ForegroundColor Yellow
+        if ($DelaySeconds -gt 0) {
+            Start-Sleep -Seconds $DelaySeconds
+        }
+
+        Send-PAPassword -Password $stored.Password
+        Write-Host ("Password input completed for {0}." -f $Credential.Name) -ForegroundColor Green
+    }
+    catch {
+        Write-Host ("Password input failed for {0}. Reason: {1}" -f $Credential.Name, $_.Exception.Message) -ForegroundColor Red
+    }
+    finally {
+        $stored.Password.Dispose()
+    }
+}
+
+function Start-PAGlobalHotkeyMode {
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
+    param()
+
+    if (-not $PSCmdlet.ShouldProcess('Windows desktop', 'Activate global shortcuts')) {
+        return
+    }
+
+    $credentials = @(Get-PACredential | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Shortcut) })
+    if ($credentials.Count -eq 0) {
+        Write-Host 'No global shortcuts are configured.'
+        return
+    }
+
+    $ids = [System.Collections.Generic.List[int]]::new()
+    $modifiers = [System.Collections.Generic.List[uint32]]::new()
+    $virtualKeys = [System.Collections.Generic.List[uint32]]::new()
+    $credentialLookup = @{}
+    $nextId = 1
+
+    try {
+        foreach ($credential in $credentials) {
+            $definition = ConvertTo-PAHotkeyDefinition -Shortcut $credential.Shortcut
+            $ids.Add($nextId)
+            $modifiers.Add($definition.Modifiers)
+            $virtualKeys.Add($definition.VirtualKey)
+            $credentialLookup[$nextId] = $credential
+            $nextId++
+        }
+
+        $listener = Start-PAGlobalHotkeyListener -Ids $ids.ToArray() -Modifiers $modifiers.ToArray() -VirtualKeys $virtualKeys.ToArray() -Confirm:$false
+    }
+    catch {
+        Write-Host ("Global shortcuts could not be activated. Reason: {0}" -f $_.Exception.Message) -ForegroundColor Red
+        return
+    }
+
+    Write-Host ''
+    Write-Host 'Global shortcuts are active. Press Escape in this terminal to stop.' -ForegroundColor Green
+
+    try {
+        while ($true) {
+            $hotkeyId = 0
+
+            while ($listener.TryDequeue([ref]$hotkeyId)) {
+                $credential = $credentialLookup[$hotkeyId]
+                Invoke-PACredentialHotkey -Credential $credential -DelaySeconds 3
+            }
+
+            if ([Console]::KeyAvailable) {
+                $keyInfo = [Console]::ReadKey($true)
+                if ($keyInfo.Key -eq [ConsoleKey]::Escape) {
+                    break
+                }
+            }
+
+            Start-Sleep -Milliseconds 40
+        }
+    }
+    finally {
+        $listener.Dispose()
+        Write-Host 'Global shortcuts stopped.' -ForegroundColor Yellow
+    }
+}
+
+function Install-PAPasswordAssistant {
+    [CmdletBinding()]
+    param()
+
+    $projectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    $installerPath = Join-Path $projectRoot 'Install-PasswordAssistant.cmd'
+
+    Write-Host ''
+    Write-Host 'INSTALL PASSWORDASSISTANT' -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host 'This installer prepares PasswordAssistant for the current Windows user.'
+    Write-Host ''
+    Write-Host 'What the installer does:'
+    Write-Host '  1. Checks for PowerShell 7.4 or later and Git.'
+    Write-Host '  2. Clones the main branch to:'
+    Write-Host '     %LOCALAPPDATA%\Programs\PasswordAssistant'
+    Write-Host '  3. Configures the pa command in your PowerShell 7 profile.'
+    Write-Host ''
+    Write-Host 'If that directory already contains a Git repository, it is reused.'
+    Write-Host 'The installer does not update an existing repository.'
+    Write-Host ''
+    Write-Host 'After installation:'
+    Write-Host '  1. Open a new PowerShell 7 terminal.'
+    Write-Host '  2. Run: pa'
+    Write-Host ''
+    Write-Host 'Requirements: PowerShell 7.4 or later and Git for Windows.'
+    Write-Host 'Administrator privileges are not required.'
+    Write-Host ''
+
+    if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+        Write-Host 'The installer was not found in the application directory.' -ForegroundColor Red
+        return
+    }
+
+    $confirmation = Read-Host 'Start the installer now? (Y/N)'
+    if ($confirmation -notmatch '^(y|yes)$') {
+        Write-Host 'Installation cancelled.' -ForegroundColor Yellow
+        return
+    }
+
+    try {
+        & $env:ComSpec /d /c "`"$installerPath`""
+        $installerExitCode = $LASTEXITCODE
+
+        if ($installerExitCode -ne 0) {
+            Write-Host "The installer exited with code $installerExitCode." -ForegroundColor Yellow
+        }
+    }
+    catch {
+        Write-Host "The installer could not be started: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
+function Invoke-PATerminalMenu {
+    [CmdletBinding()]
+    param()
+
+    while ($true) {
+        Clear-Host
+        Write-Host '========================================' -ForegroundColor Cyan
+        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
+        Write-Host '========================================' -ForegroundColor Cyan
+        Write-Host ''
+        Write-Host '  1. List credentials'
+        Write-Host '  2. Add credential'
+        Write-Host '  3. Edit credential'
+        Write-Host '  4. Delete credential'
+        Write-Host '  5. Search credentials'
+        Write-Host '  6. Type password'
+        Write-Host '  7. Configure a global shortcut'
+        Write-Host '  8. Activate global shortcuts'
+        Write-Host '  9. Install PasswordAssistant'
+        Write-Host '  0. Exit'
+        Write-Host ''
+
+        $choice = Read-Host 'Select an option'
+
+        switch ($choice) {
+            '1' { Show-PACredentialList }
+            '2' { Add-PACredentialFromMenu }
+            '3' { Update-PACredentialFromMenu }
+            '4' { Remove-PACredentialFromMenu }
+            '5' { Search-PACredentialFromMenu }
+            '6' { Send-PACredentialFromMenu }
+            '7' { Set-PACredentialShortcutFromMenu }
+            '8' { Start-PAGlobalHotkeyMode }
+            '9' { Install-PAPasswordAssistant }
+            '0' { return }
+            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
+        }
+
+        if ($choice -ne '0') {
+            Write-Host ''
+            $null = Read-Host 'Press Enter to continue'
+        }
+    }
+}
+
+Export-ModuleMember -Function 'Invoke-PATerminalMenu'
+) {
+        $keyName = $Matches[1]
+    }
+    elseif ($keyName -notmatch '^[A-Z]$|^F([1-9]|1[0-2])    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
+    param()
+
+    $credentials = @(Get-PACredential)
+    if ($credentials.Count -eq 0) {
+        Write-Host 'There are no credentials to configure.'
+        return
+    }
+
+    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number'
+    if ($null -eq $selected) {
+        return
+    }
+
+    $id = [guid]$selected.Id
+
+    $shortcut = Read-PAText -Prompt 'Shortcut (for example Ctrl+Alt+1; blank removes it)' -MaximumLength 40
+
+    if (-not $PSCmdlet.ShouldProcess($selected.Name, 'Assign or remove global shortcut')) {
+        return
+    }
+
+    try {
+        if ([string]::IsNullOrWhiteSpace($shortcut)) {
+            Set-PACredentialShortcut -Id $id -Shortcut '' -Confirm:$false | Out-Null
+            Write-Host 'Shortcut removed.' -ForegroundColor Green
+            return
+        }
+
+        $definition = ConvertTo-PAHotkeyDefinition -Shortcut $shortcut
+        Set-PACredentialShortcut -Id $id -Shortcut $definition.Canonical -Confirm:$false | Out-Null
+        Write-Host "Shortcut $($definition.Canonical) assigned." -ForegroundColor Green
+    }
+    catch {
+        Write-Host ("The shortcut could not be assigned. Reason: {0}" -f $_.Exception.Message) -ForegroundColor Red
+    }
+}
+
+function Invoke-PACredentialHotkey {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [psobject] $Credential,
+
+        [ValidateRange(0, 30)]
+        [int] $DelaySeconds = 3
+    )
+
+    $stored = Get-PAStoredCredential -TargetName $Credential.TargetName
+
+    if ($null -eq $stored) {
+        Write-Host ("Stored password missing for {0}." -f $Credential.Name) -ForegroundColor Red
+        return
+    }
+
+    try {
+        Write-Host ("Shortcut detected for {0}. Password input starts in {1} seconds." -f $Credential.Name, $DelaySeconds) -ForegroundColor Yellow
+        if ($DelaySeconds -gt 0) {
+            Start-Sleep -Seconds $DelaySeconds
+        }
+
+        Send-PAPassword -Password $stored.Password
+        Write-Host ("Password input completed for {0}." -f $Credential.Name) -ForegroundColor Green
+    }
+    catch {
+        Write-Host ("Password input failed for {0}. Reason: {1}" -f $Credential.Name, $_.Exception.Message) -ForegroundColor Red
+    }
+    finally {
+        $stored.Password.Dispose()
+    }
+}
+
+function Start-PAGlobalHotkeyMode {
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
+    param()
+
+    if (-not $PSCmdlet.ShouldProcess('Windows desktop', 'Activate global shortcuts')) {
+        return
+    }
+
+    $credentials = @(Get-PACredential | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Shortcut) })
+    if ($credentials.Count -eq 0) {
+        Write-Host 'No global shortcuts are configured.'
+        return
+    }
+
+    $ids = [System.Collections.Generic.List[int]]::new()
+    $modifiers = [System.Collections.Generic.List[uint32]]::new()
+    $virtualKeys = [System.Collections.Generic.List[uint32]]::new()
+    $credentialLookup = @{}
+    $nextId = 1
+
+    try {
+        foreach ($credential in $credentials) {
+            $definition = ConvertTo-PAHotkeyDefinition -Shortcut $credential.Shortcut
+            $ids.Add($nextId)
+            $modifiers.Add($definition.Modifiers)
+            $virtualKeys.Add($definition.VirtualKey)
+            $credentialLookup[$nextId] = $credential
+            $nextId++
+        }
+
+        $listener = Start-PAGlobalHotkeyListener -Ids $ids.ToArray() -Modifiers $modifiers.ToArray() -VirtualKeys $virtualKeys.ToArray() -Confirm:$false
+    }
+    catch {
+        Write-Host ("Global shortcuts could not be activated. Reason: {0}" -f $_.Exception.Message) -ForegroundColor Red
+        return
+    }
+
+    Write-Host ''
+    Write-Host 'Global shortcuts are active. Press Escape in this terminal to stop.' -ForegroundColor Green
+
+    try {
+        while ($true) {
+            $hotkeyId = 0
+
+            while ($listener.TryDequeue([ref]$hotkeyId)) {
+                $credential = $credentialLookup[$hotkeyId]
+                Invoke-PACredentialHotkey -Credential $credential -DelaySeconds 3
+            }
+
+            if ([Console]::KeyAvailable) {
+                $keyInfo = [Console]::ReadKey($true)
+                if ($keyInfo.Key -eq [ConsoleKey]::Escape) {
+                    break
+                }
+            }
+
+            Start-Sleep -Milliseconds 40
+        }
+    }
+    finally {
+        $listener.Dispose()
+        Write-Host 'Global shortcuts stopped.' -ForegroundColor Yellow
+    }
+}
+
+function Install-PAPasswordAssistant {
+    [CmdletBinding()]
+    param()
+
+    $projectRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    $installerPath = Join-Path $projectRoot 'Install-PasswordAssistant.cmd'
+
+    Write-Host ''
+    Write-Host 'INSTALL PASSWORDASSISTANT' -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host 'This installer prepares PasswordAssistant for the current Windows user.'
+    Write-Host ''
+    Write-Host 'What the installer does:'
+    Write-Host '  1. Checks for PowerShell 7.4 or later and Git.'
+    Write-Host '  2. Clones the main branch to:'
+    Write-Host '     %LOCALAPPDATA%\Programs\PasswordAssistant'
+    Write-Host '  3. Configures the pa command in your PowerShell 7 profile.'
+    Write-Host ''
+    Write-Host 'If that directory already contains a Git repository, it is reused.'
+    Write-Host 'The installer does not update an existing repository.'
+    Write-Host ''
+    Write-Host 'After installation:'
+    Write-Host '  1. Open a new PowerShell 7 terminal.'
+    Write-Host '  2. Run: pa'
+    Write-Host ''
+    Write-Host 'Requirements: PowerShell 7.4 or later and Git for Windows.'
+    Write-Host 'Administrator privileges are not required.'
+    Write-Host ''
+
+    if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+        Write-Host 'The installer was not found in the application directory.' -ForegroundColor Red
+        return
+    }
+
+    $confirmation = Read-Host 'Start the installer now? (Y/N)'
+    if ($confirmation -notmatch '^(y|yes)$') {
+        Write-Host 'Installation cancelled.' -ForegroundColor Yellow
+        return
+    }
+
+    try {
+        & $env:ComSpec /d /c "`"$installerPath`""
+        $installerExitCode = $LASTEXITCODE
+
+        if ($installerExitCode -ne 0) {
+            Write-Host "The installer exited with code $installerExitCode." -ForegroundColor Yellow
+        }
+    }
+    catch {
+        Write-Host "The installer could not be started: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
+function Invoke-PATerminalMenu {
+    [CmdletBinding()]
+    param()
+
+    while ($true) {
+        Clear-Host
+        Write-Host '========================================' -ForegroundColor Cyan
+        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
+        Write-Host '========================================' -ForegroundColor Cyan
+        Write-Host ''
+        Write-Host '  1. List credentials'
+        Write-Host '  2. Add credential'
+        Write-Host '  3. Edit credential'
+        Write-Host '  4. Delete credential'
+        Write-Host '  5. Search credentials'
+        Write-Host '  6. Type password'
+        Write-Host '  7. Configure a global shortcut'
+        Write-Host '  8. Activate global shortcuts'
+        Write-Host '  9. Install PasswordAssistant'
+        Write-Host '  0. Exit'
+        Write-Host ''
+
+        $choice = Read-Host 'Select an option'
+
+        switch ($choice) {
+            '1' { Show-PACredentialList }
+            '2' { Add-PACredentialFromMenu }
+            '3' { Update-PACredentialFromMenu }
+            '4' { Remove-PACredentialFromMenu }
+            '5' { Search-PACredentialFromMenu }
+            '6' { Send-PACredentialFromMenu }
+            '7' { Set-PACredentialShortcutFromMenu }
+            '8' { Start-PAGlobalHotkeyMode }
+            '9' { Install-PAPasswordAssistant }
+            '0' { return }
+            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
+        }
+
+        if ($choice -ne '0') {
+            Write-Host ''
+            $null = Read-Host 'Press Enter to continue'
+        }
+    }
+}
+
+Export-ModuleMember -Function 'Invoke-PATerminalMenu'
+) {
+        throw 'Supported shortcut keys are A-Z, 0-9, and F1-F12.'
+    }
+
+    $modifiers = [System.Collections.Generic.List[string]]::new()
+
+    if (($KeyInfo.Modifiers -band [System.ConsoleModifiers]::Control) -ne 0) {
+        $modifiers.Add('Ctrl')
+    }
+
+    if (($KeyInfo.Modifiers -band [System.ConsoleModifiers]::Alt) -ne 0) {
+        $modifiers.Add('Alt')
+    }
+
+    if (($KeyInfo.Modifiers -band [System.ConsoleModifiers]::Shift) -ne 0) {
+        $modifiers.Add('Shift')
+    }
+
+    if ($modifiers.Count -eq 0) {
+        throw 'Press at least one modifier key with the shortcut key.'
+    }
+
+    $shortcut = ($modifiers.ToArray() + $keyName) -join '+'
+    $definition = ConvertTo-PAHotkeyDefinition -Shortcut $shortcut
+
+    return [pscustomobject]@{
+        Action   = 'Assign'
+        Shortcut = $definition.Canonical
+    }
+}
+
+function Read-PAHotkeyFromKeyboard {
+    [CmdletBinding()]
+    param()
+
+    Write-Host 'Press the shortcut combination now.' -ForegroundColor Yellow
+    Write-Host 'Use Ctrl, Alt or Shift with A-Z, 0-9, or F1-F12.'
+    Write-Host 'Press Backspace to remove the current shortcut, or Escape to cancel.'
+    Write-Host ''
+
+    while ($true) {
+        $keyInfo = Read-PAConsoleKey
+
+        try {
+            $selection = ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo
+        }
+        catch {
+            Write-Host $_.Exception.Message -ForegroundColor Yellow
+            continue
+        }
+
+        if ($selection.Action -eq 'Assign') {
+            Write-Host "Detected shortcut: $($selection.Shortcut)" -ForegroundColor Green
+        }
+        elseif ($selection.Action -eq 'Remove') {
+            Write-Host 'Shortcut removal selected.' -ForegroundColor Yellow
+        }
+        else {
+            Write-Host 'Shortcut configuration cancelled.' -ForegroundColor Yellow
+        }
+
+        return $selection
+    }
+}
+
 function Set-PACredentialShortcutFromMenu {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param()
