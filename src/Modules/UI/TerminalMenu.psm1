@@ -526,16 +526,16 @@ function Invoke-PACredentialHotkey {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [psobject] $Credential,
+        [psobject] $CredentialRecord,
 
         [ValidateRange(0, 30)]
         [int] $DelaySeconds = 3
     )
 
-    $stored = Get-PAStoredCredential -TargetName $Credential.TargetName
+    $stored = Get-PAStoredCredential -TargetName $CredentialRecord.TargetName
 
     if ($null -eq $stored) {
-        Write-Host ("Stored password missing for {0}." -f $Credential.Name) -ForegroundColor Red
+        Write-Host ("Stored password missing for {0}." -f $CredentialRecord.Name) -ForegroundColor Red
         return
     }
 
@@ -602,7 +602,7 @@ function Start-PAGlobalHotkeyMode {
 
             while ($listener.TryDequeue([ref]$hotkeyId)) {
                 $credential = $credentialLookup[$hotkeyId]
-                Invoke-PACredentialHotkey -Credential $credential -DelaySeconds 3
+                Invoke-PACredentialHotkey -CredentialRecord $credential -DelaySeconds 3
             }
 
             if ([Console]::KeyAvailable) {
