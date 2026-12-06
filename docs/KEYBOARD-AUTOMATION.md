@@ -37,7 +37,9 @@ Password characters are read from SecureString into a short-lived unmanaged buff
 
 - Windows does not provide an atomic operation that binds SendInput to a specific window handle. A foreground-window change can still occur between validation and input. The application checks the target before and after password input, but this cannot eliminate every focus-change race.
 - If the target changes during password input, the application reports the focus change. Some or all of the password may already have reached the target application.
-- UIPI can block input to an elevated application when PasswordAssistant is not elevated.
+- Windows applies User Interface Privilege Isolation (UIPI) to processes that run with different integrity levels. When PasswordAssistant runs without elevation and the target application runs as administrator, Windows can block the `SendInput` events. Password input and global-shortcut-triggered input may therefore fail in this situation.
+- To send input to an elevated target application, run PasswordAssistant as administrator too. This is required only when the target application is elevated. Do not run PasswordAssistant as administrator by default. When both applications run without elevation, PasswordAssistant should also run without elevation.
+- Running PasswordAssistant as administrator does not guarantee input will work in every protected context. Secure desktops, protected fields, remote sessions, and application-specific security controls may still reject simulated input.
 - Secure desktops, protected fields, remote sessions, and application-specific security controls may reject simulated input.
 - Some keyboard layouts use dead keys, multi-character mappings, or input methods that do not map a password character to one virtual key. Those characters are not supported by this input method.
 - The application does not inspect the target field or verify that the target is a password field.
