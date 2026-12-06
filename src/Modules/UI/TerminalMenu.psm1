@@ -761,11 +761,17 @@ function Invoke-PATerminalMenu {
                 '9' { Install-PAPasswordAssistant }
             }
 
-            Write-Host ''
-            Write-Host 'Press Enter to continue or Esc to cancel.' -ForegroundColor Yellow
-            $continuationKey = Read-PAConsoleKey
+            do {
+                Write-Host ''
+                Write-Host 'Press Enter to continue or Esc to cancel.' -ForegroundColor Yellow
+                $continuationKey = Read-PAConsoleKey
+            }
+            while (
+                $continuationKey.Modifiers -ne 0 -or
+                $continuationKey.Key -notin @([System.ConsoleKey]::Enter, [System.ConsoleKey]::Escape)
+            )
         }
-        while ($continuationKey.Key -eq [System.ConsoleKey]::Enter -and $continuationKey.Modifiers -eq 0)
+        while ($continuationKey.Key -eq [System.ConsoleKey]::Enter)
     }
 }
 
