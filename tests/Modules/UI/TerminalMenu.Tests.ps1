@@ -77,3 +77,51 @@ Describe 'Numbered credential selection' {
         }
     }
 }
+
+Describe 'Global shortcut definitions' {
+    It 'parses Ctrl+Alt+F11 into the expected Windows key definition' {
+        InModuleScope TerminalMenu {
+            $definition = ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+F11'
+            $definition.Canonical | Should -Be 'Ctrl+Alt+F11'
+            $definition.Modifiers | Should -Be 3
+            $definition.VirtualKey | Should -Be 122
+        }
+    }
+
+    It 'rejects shortcuts without a modifier or with multiple keys' {
+        InModuleScope TerminalMenu {
+            { ConvertTo-PAHotkeyDefinition -Shortcut 'F11' } | Should -Throw
+            { ConvertTo-PAHotkeyDefinition -Shortcut 'Ctrl+Alt+F11+A' } | Should -Throw
+        }
+    }
+
+    It 'waits three seconds after a hotkey and then sends the matching stored password' {
+        InModuleScope TerminalMenu {
+            $password = [System.Security.SecureString]::new()
+            $password.AppendChar('x')
+            $password.MakeReadOnly()
+            $stored = [pscustomobject]@{
+                Password = $password
+                UserName = 'synthetic-user'
+            }
+            $credential = [pscustomobject]@{
+                Name = 'Synthetic test credential'
+                TargetName = 'PasswordAssistant:synthetic-hotkey-test'
+            }
+
+            Mock Get-PAStoredCredential { $stored }
+            Mock Start-Sleep {}
+            Mock Send-PAPassword {}
+
+            try {
+                Invoke-PACredentialHotkey -Credential $credential
+
+                Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 3 }
+                Should -Invoke Send-PAPassword -Times 1 -Exactly
+            }
+            finally {
+                $password.Dispose()
+            }
+        }
+    }
+}
