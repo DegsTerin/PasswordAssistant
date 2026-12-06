@@ -98,6 +98,25 @@ Describe 'Numbered credential selection' {
 }
 
 Describe 'Menu cancellation flow' {
+    It 'returns directly to the main menu after the installation option without a continuation prompt' {
+        InModuleScope TerminalMenu {
+            $script:readHostResponses = [System.Collections.Generic.Queue[string]]::new()
+            $script:readHostResponses.Enqueue('9')
+            $script:readHostResponses.Enqueue('0')
+
+            Mock Read-Host { $script:readHostResponses.Dequeue() }
+            Mock Read-PAConsoleKey {}
+            Mock Clear-Host {}
+            Mock Install-PAPasswordAssistant {}
+
+            Invoke-PATerminalMenu
+
+            Should -Invoke Install-PAPasswordAssistant -Times 1 -Exactly
+            Should -Invoke Read-PAConsoleKey -Times 0 -Exactly
+            Should -Invoke Read-Host -Times 2 -Exactly
+        }
+    }
+
     It 'returns directly to the main menu when credential selection is cancelled' {
         InModuleScope TerminalMenu {
             $script:readHostResponses = [System.Collections.Generic.Queue[string]]::new()
