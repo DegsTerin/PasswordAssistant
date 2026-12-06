@@ -125,3 +125,107 @@ Describe 'Global shortcut definitions' {
         }
     }
 }
+
+Describe 'Global shortcut keyboard capture' {
+    It 'recognises Ctrl+Alt+F11 from the pressed key information' {
+        InModuleScope TerminalMenu {
+            $keyInfo = [System.ConsoleKeyInfo]::new(
+                [char]0,
+                [System.ConsoleKey]::F11,
+                $false,
+                $true,
+                $true
+            )
+
+            $selection = ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo
+
+            $selection.Action | Should -Be 'Assign'
+            $selection.Shortcut | Should -Be 'Ctrl+Alt+F11'
+        }
+    }
+
+    It 'recognises Ctrl+Alt+A from the pressed key information' {
+        InModuleScope TerminalMenu {
+            $keyInfo = [System.ConsoleKeyInfo]::new(
+                [char]1,
+                [System.ConsoleKey]::A,
+                $false,
+                $true,
+                $true
+            )
+
+            $selection = ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo
+
+            $selection.Action | Should -Be 'Assign'
+            $selection.Shortcut | Should -Be 'Ctrl+Alt+A'
+        }
+    }
+
+    It 'uses Backspace to request shortcut removal' {
+        InModuleScope TerminalMenu {
+            $keyInfo = [System.ConsoleKeyInfo]::new(
+                [char]8,
+                [System.ConsoleKey]::Backspace,
+                $false,
+                $false,
+                $false
+            )
+
+            (ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo).Action | Should -Be 'Remove'
+        }
+    }
+
+    It 'uses Escape to cancel shortcut configuration' {
+        InModuleScope TerminalMenu {
+            $keyInfo = [System.ConsoleKeyInfo]::new(
+                [char]27,
+                [System.ConsoleKey]::Escape,
+                $false,
+                $false,
+                $false
+            )
+
+            (ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo).Action | Should -Be 'Cancel'
+        }
+    }
+
+    It 'captures a shortcut from console key events without requesting typed text' {
+        InModuleScope TerminalMenu {
+            $script:capturedKeys = [System.Collections.Generic.Queue[System.ConsoleKeyInfo]]::new()
+            $script:capturedKeys.Enqueue(
+                [System.ConsoleKeyInfo]::new(
+                    [char]0,
+                    [System.ConsoleKey]::F11,
+                    $false,
+                    $true,
+                    $true
+                )
+            )
+
+            Mock Read-PAConsoleKey {
+                return $script:capturedKeys.Dequeue()
+            }
+
+            $selection = Read-PAHotkeyFromKeyboard
+
+            $selection.Action | Should -Be 'Assign'
+            $selection.Shortcut | Should -Be 'Ctrl+Alt+F11'
+            Should -Invoke Read-PAConsoleKey -Times 1 -Exactly
+        }
+    }
+
+    It 'rejects shortcut keys without a modifier' {
+        InModuleScope TerminalMenu {
+            $keyInfo = [System.ConsoleKeyInfo]::new(
+                [char]'A',
+                [System.ConsoleKey]::A,
+                $false,
+                $false,
+                $false
+            )
+
+            { ConvertFrom-PAConsoleKeyInfo -KeyInfo $keyInfo } | Should -Throw '*modifier key*'
+        }
+    }
+}
+
