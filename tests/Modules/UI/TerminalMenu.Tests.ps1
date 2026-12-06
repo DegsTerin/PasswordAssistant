@@ -64,6 +64,23 @@ Describe 'Numbered credential selection' {
         }
     }
 
+    It 'displays the credential configuration prompt in yellow' {
+        InModuleScope TerminalMenu {
+            $script:responses = [System.Collections.Generic.Queue[System.ConsoleKeyInfo]]::new()
+            $script:responses.Enqueue([System.ConsoleKeyInfo]::new([char]13, [System.ConsoleKey]::Enter, $false, $false, $false))
+            Mock Read-PAConsoleKey { $script:responses.Dequeue() }
+            Mock Write-Host {}
+
+            $null = Read-PACredentialSelection -Prompt 'Credential number to configure'
+
+            Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter {
+                $Object -eq 'Credential number to configure (Esc to cancel): ' -and
+                $ForegroundColor -eq 'Yellow' -and
+                $NoNewline
+            }
+        }
+    }
+
     It 'returns null when selection is cancelled with Escape' {
         InModuleScope TerminalMenu {
             $records = @(
