@@ -46,7 +46,7 @@ Use `Install-PasswordAssistant.cmd` when PasswordAssistant is not yet cloned on 
 The installer clones the `main` branch into:
 
 ```text
-%LOCALAPPDATA%\Programs\PasswordAssistant
+%LOCALAPPDATA%\\Programs\\PasswordAssistant
 ```
 
 It then configures the `pa` command in the current user's PowerShell profile. It does not install PowerShell or Git. It does not change the machine-wide PATH, change the execution policy permanently, or require administrator privileges.
@@ -127,15 +127,24 @@ Select **Configure a global shortcut**, choose a credential, and press the desir
 
 Select **Activate global shortcuts** to enter shortcut-listening mode. Press the configured combination in another application to start password input after a three-second delay. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
 
-See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, keyboard layout requirements, and input limitations.
+See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, recommended combinations, keyboard layout requirements, and input limitations.
 
-### Running PasswordAssistant with elevated applications
+## Running PasswordAssistant with elevated applications
 
-Windows applies User Interface Privilege Isolation (UIPI) to processes that run with different integrity levels. As a result, PasswordAssistant running without elevation cannot reliably send simulated keystrokes to an application running as administrator. The Windows `SendInput` API may be blocked in this situation.
+Windows applies User Interface Privilege Isolation (UIPI) to processes that run at different integrity levels. This affects simulated keyboard input.
 
-If you need to enter a password into an elevated application, start PasswordAssistant as administrator as well. This elevation is needed only for that use case. Do not run PasswordAssistant as administrator by default. For ordinary applications running without elevation, use PasswordAssistant without elevation.
+| PasswordAssistant | Target application | Expected behaviour |
+| --- | --- | --- |
+| Not elevated | Not elevated | Input is normally allowed. |
+| Not elevated | Elevated (Run as administrator) | Windows can block input. |
+| Elevated (Run as administrator) | Not elevated | Input is normally allowed. |
+| Elevated (Run as administrator) | Elevated (Run as administrator) | Input is normally allowed. |
 
-This limitation also applies to global shortcuts because the shortcut action uses the same keyboard input mechanism.
+When PasswordAssistant runs without elevation and the target application runs as administrator, Windows may block the `SendInput` events. This affects both option 6 (manual password input) and option 8 (global-shortcut-triggered password input).
+
+To send input to an elevated target application, run PasswordAssistant as administrator as well. Elevation is needed only for that use case. Do not run PasswordAssistant as administrator by default. For ordinary applications that run without elevation, run PasswordAssistant without elevation.
+
+Matching privilege levels do not guarantee input in every protected context. Secure desktops, protected fields, remote sessions, and application-specific security controls may still reject simulated input.
 
 ## Troubleshooting
 
@@ -143,4 +152,4 @@ This limitation also applies to global shortcuts because the shortcut action use
 - If `git.exe` is not found when installing on a new computer, install Git for Windows.
 - If `pa` is not recognised, run `Setup-PasswordAssistant.cmd` and open a new PowerShell 7 terminal.
 - If you move the repository, run `Setup-PasswordAssistant.cmd` again to update the path used by `pa`.
-- Do not run PasswordAssistant as administrator by default. Windows security boundaries can prevent simulated input into an elevated target process when PasswordAssistant is not elevated. Secure desktop fields may also reject simulated input. See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md).
+- If password input fails only when the target application is elevated, check the privilege levels described above. Do not elevate PasswordAssistant for routine use.
