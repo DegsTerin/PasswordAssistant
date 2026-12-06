@@ -50,9 +50,9 @@ Use this feature only when the intended application and input field are visible 
 
 1. Select **Configure a global shortcut** in the terminal menu.
 2. Choose a credential.
-3. When prompted, press the desired key combination. Supported modifier keys are Ctrl, Alt, and Shift. Supported primary keys are A-Z, 0-9, and F1-F12.
+3. When prompted, press the desired key combination. Prefer Ctrl+Alt+Shift with F9-F12, A-Z, or 0-9. Supported modifier keys are Ctrl, Alt, and Shift. Supported primary keys are A-Z, 0-9, and F1-F12.
 4. Check the detected combination before it is saved.
-5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel.
+5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel. During credential selection, press Escape to cancel.
 6. Select **Activate global shortcuts**.
 7. Focus the intended input field in the target application.
 8. Press the configured shortcut. Password input starts after a three-second delay.
@@ -64,14 +64,15 @@ A global shortcut can be assigned to only one credential at a time. The listener
 
 There is no key combination that is guaranteed to be unused by every Windows application, Linux desktop environment, or other program. Applications can register their own shortcuts, and system shortcuts vary by operating system and desktop environment.
 
-For this application, a practical starting point is:
+Prefer these combinations, in this order:
 
-- Ctrl+Alt+Shift+F9
-- Ctrl+Alt+Shift+F10
-- Ctrl+Alt+Shift+F11
-- Ctrl+Alt+Shift+F12
+1. **Ctrl+Alt+Shift+F9 through Ctrl+Alt+Shift+F12.**
+2. **Ctrl+Alt+Shift+A through Ctrl+Alt+Shift+Z.**
+3. **Ctrl+Alt+Shift+0 through Ctrl+Alt+Shift+9.**
 
-Using three modifiers with a function key is generally less likely to conflict with common application shortcuts than using Ctrl or Alt with a letter. These combinations are recommendations, not a guarantee that they are free on every computer. Check the shortcuts used by your own applications and test each combination before relying on it.
+Using three modifiers makes accidental activation less likely than using a single modifier with a letter, number, or function key. Function keys F9-F12 are the preferred starting point. The letter and number combinations are alternatives when those function-key combinations are already in use.
+
+These are recommendations, not a guarantee that a combination is free on every computer. Check shortcuts used by Windows, the active terminal, desktop environments, and other applications. Test each combination before relying on it.
 
 Avoid common system and application shortcuts, including:
 
