@@ -52,7 +52,6 @@ namespace PasswordAssistant.Input
         private const UInt32 InputKeyboard = 1;
         private const UInt32 KeyEventKeyUp = 0x0002;
 
-        private const UInt16 VirtualKeyReturn = 0x0D;
         private const UInt16 VirtualKeyShift = 0x10;
         private const UInt16 VirtualKeyControl = 0x11;
         private const UInt16 VirtualKeyMenu = 0x12;
@@ -237,7 +236,6 @@ namespace PasswordAssistant.Input
             bool capsLockEnabled = (GetKeyState(VirtualKeyCapital) & 0x0001) != 0;
             IntPtr passwordPointer = IntPtr.Zero;
             NativeInput[] passwordInputs = null;
-            NativeInput[] enterInputs = null;
             Int32 passwordInputCount = 0;
 
             try
@@ -263,12 +261,7 @@ namespace PasswordAssistant.Input
                 SendOrThrow(passwordInputs, passwordInputCount);
 
                 if (GetForegroundWindow() != targetWindow)
-                    throw new InvalidOperationException("The target window changed after password input. Enter was not sent.");
-
-                enterInputs = new NativeInput[2];
-                enterInputs[0] = CreateInput(VirtualKeyReturn, false);
-                enterInputs[1] = CreateInput(VirtualKeyReturn, true);
-                SendOrThrow(enterInputs, enterInputs.Length);
+                    throw new InvalidOperationException("The target window changed during password input.");
             }
             finally
             {
@@ -277,9 +270,6 @@ namespace PasswordAssistant.Input
 
                 if (passwordInputs != null)
                     Array.Clear(passwordInputs, 0, passwordInputs.Length);
-
-                if (enterInputs != null)
-                    Array.Clear(enterInputs, 0, enterInputs.Length);
             }
         }
     }
