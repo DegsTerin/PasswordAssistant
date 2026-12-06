@@ -139,7 +139,7 @@ Describe 'Global shortcut keyboard capture' {
             $keyInfo = [System.ConsoleKeyInfo]::new(
                 [char]0,
                 [System.ConsoleKey]::F11,
-                $false,
+                $true,
                 $true,
                 $true
             )
@@ -156,7 +156,7 @@ Describe 'Global shortcut keyboard capture' {
             $keyInfo = [System.ConsoleKeyInfo]::new(
                 [char]1,
                 [System.ConsoleKey]::A,
-                $false,
+                $true,
                 $true,
                 $true
             )
@@ -203,7 +203,7 @@ Describe 'Global shortcut keyboard capture' {
                 [System.ConsoleKeyInfo]::new(
                     [char]0,
                     [System.ConsoleKey]::F11,
-                    $false,
+                    $true,
                     $true,
                     $true
                 )
@@ -226,7 +226,7 @@ Describe 'Global shortcut keyboard capture' {
             $keyInfo = [System.ConsoleKeyInfo]::new(
                 [char]0,
                 [System.ConsoleKey]::F11,
-                $false,
+                $true,
                 $true,
                 $true
             )
