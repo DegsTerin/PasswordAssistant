@@ -71,7 +71,10 @@ function Set-PACredential {
     }
 
     if ($PSCmdlet.ShouldProcess($metadata.Name, 'Update credential')) {
-        if ($PSBoundParameters.ContainsKey('Password')) {
+        $updateUserName = $PSBoundParameters.ContainsKey('UserName')
+        $updatePassword = $PSBoundParameters.ContainsKey('Password')
+
+        if ($updatePassword -or $updateUserName) {
             $existing = Get-PAStoredCredential -TargetName $metadata.TargetName
 
             if ($null -eq $existing) {
@@ -79,11 +82,13 @@ function Set-PACredential {
             }
 
             try {
-                if (-not $PSBoundParameters.ContainsKey('UserName')) {
+                if (-not $updateUserName) {
                     $UserName = $existing.UserName
                 }
 
-                Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $Password -Confirm:$false
+                $passwordToStore = if ($updatePassword) { $Password } else { $existing.Password }
+
+                Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $passwordToStore -Confirm:$false
             }
             finally {
                 $existing.Password.Dispose()
