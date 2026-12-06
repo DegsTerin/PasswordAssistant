@@ -2,7 +2,7 @@
 
 ## Password input workflow
 
-The terminal menu allows the user to select a credential and request password input.
+The terminal menu allows the user to select a credential and request password input. After any menu action, press Enter to repeat the selected action or Escape to return to the main menu. Credential-selection prompts also accept Escape to cancel the selection.
 
 The application then:
 
