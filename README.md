@@ -41,7 +41,7 @@ Use `Install-PasswordAssistant.cmd` when PasswordAssistant is not yet cloned on 
 4. Double-click the downloaded file.
 5. Wait for the repository clone and profile configuration to finish.
 6. Open a new PowerShell 7 terminal.
-7. Run `pa`.
+7. Run `pwa`.
 
 The installer clones the `main` branch into:
 
@@ -49,11 +49,11 @@ The installer clones the `main` branch into:
 %LOCALAPPDATA%\\Programs\\PasswordAssistant
 ```
 
-It then configures the `pa` command in the current user's PowerShell profile. It does not install PowerShell or Git. It does not change the machine-wide PATH, change the execution policy permanently, or require administrator privileges.
+It then configures the `pwa` command in the current user's PowerShell profile. It does not install PowerShell or Git. It does not change the machine-wide PATH, change the execution policy permanently, or require administrator privileges.
 
 If the installation directory already contains this repository, the installer updates the existing clean `main` branch with a fast-forward-only pull before configuring the command. It checks the remote, branch, and working-tree status first. If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
-After the update, close the current application and open a new PowerShell 7 terminal before running `pa`. This loads the updated application modules.
+After the update, close the current application and open a new PowerShell 7 terminal before running `pwa`. This loads the updated application modules.
 
 If the destination directory exists but is not a Git repository, the installer stops. It does not overwrite that directory.
 
@@ -71,9 +71,9 @@ The launcher checks that `pwsh.exe` is available. It starts PowerShell 7 without
 
 The launcher uses the repository location. You can move the repository and continue to use this launcher from its new folder.
 
-### 3. Configure the pa command for an existing clone
+### 3. Configure the pwa command for an existing clone
 
-Use `Setup-PasswordAssistant.cmd` if you have already cloned this repository and want to start the application by typing `pa`.
+Use `Setup-PasswordAssistant.cmd` if you have already cloned this repository and want to start the application by typing `pwa`.
 
 1. Open the repository folder in File Explorer.
 2. Double-click `Setup-PasswordAssistant.cmd`.
@@ -83,10 +83,10 @@ Use `Setup-PasswordAssistant.cmd` if you have already cloned this repository and
 6. Run:
 
 ```powershell
-pa
+pwa
 ```
 
-The setup script adds or updates a marked section in the current user's PowerShell 7 profile. The `pa` function points to the application's script in this repository. Running setup again updates the existing section instead of adding duplicate entries.
+The setup script adds or updates a marked section in the current user's PowerShell 7 profile. The `pwa` function points to the application's script in this repository. Running setup again updates the existing section instead of adding duplicate entries.
 
 The setup applies only to the current user. It does not install the application, clone the repository, or require administrator privileges. If you move the repository, run `Setup-PasswordAssistant.cmd` again from its new location.
 
@@ -98,16 +98,16 @@ The installer checks for PowerShell 7.4 or later and Git. It clones the `main` b
 
 If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
-Administrator privileges are not required. The installer does not install PowerShell or Git. After it completes, open a new PowerShell 7 terminal and run `pa`.
+Administrator privileges are not required. The installer does not install PowerShell or Git. After it completes, open a new PowerShell 7 terminal and run `pwa`.
 
 ### Launch method summary
 
 | File or command | Purpose | When to use it |
 | --- | --- | --- |
-| `Install-PasswordAssistant.cmd` | Clones the repository and configures `pa`. | First installation on a computer. |
+| `Install-PasswordAssistant.cmd` | Clones the repository and configures `pwa`. | First installation on a computer. |
 | `PasswordAssistant.cmd` | Opens the application in a separate PowerShell 7 window. | Quick launch by double-clicking. |
-| `Setup-PasswordAssistant.cmd` | Configures the `pa` command in the current user's profile. | After cloning the repository manually. |
-| `pa` | Starts the application from PowerShell 7. | Everyday terminal use after setup. |
+| `Setup-PasswordAssistant.cmd` | Configures the `pwa` command in the current user's profile. | After cloning the repository manually. |
+| `pwa` | Starts the application from PowerShell 7. | Everyday terminal use after setup. |
 
 ## Run directly from PowerShell
 
@@ -150,6 +150,6 @@ Matching privilege levels do not guarantee input in every protected context. Sec
 
 - If `pwsh.exe` is not found, install PowerShell 7.4 or later.
 - If `git.exe` is not found when installing on a new computer, install Git for Windows.
-- If `pa` is not recognised, run `Setup-PasswordAssistant.cmd` and open a new PowerShell 7 terminal.
-- If you move the repository, run `Setup-PasswordAssistant.cmd` again to update the path used by `pa`.
+- If `pwa` is not recognised, run `Setup-PasswordAssistant.cmd` and open a new PowerShell 7 terminal.
+- If you move the repository, run `Setup-PasswordAssistant.cmd` again to update the path used by `pwa`.
 - If password input fails only when the target application is elevated, check the privilege levels described above. Do not elevate PasswordAssistant for routine use.

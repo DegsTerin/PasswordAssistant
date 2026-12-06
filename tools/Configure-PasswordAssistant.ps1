@@ -38,7 +38,7 @@ try {
     $escapedApplicationPath = $applicationPath.Replace("'", "''")
     $profileBlock = @"
 $startMarker
-function pa {
+function pwa {
     & '$escapedApplicationPath' @args
 }
 $endMarker
@@ -66,7 +66,7 @@ $endMarker
     Write-Host "Project: $resolvedProjectPath"
     Write-Host "Profile: $profilePath"
     Write-Host ''
-    Write-Host 'Open a new PowerShell 7 terminal and run: pa' -ForegroundColor Cyan
+    Write-Host 'Open a new PowerShell 7 terminal and run: pwa' -ForegroundColor Cyan
     Write-Host 'You can also run PasswordAssistant.cmd from the project folder.'
 }
 catch {
