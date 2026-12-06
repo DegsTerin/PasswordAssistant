@@ -516,67 +516,21 @@ function Install-PAPasswordAssistant {
     }
 
     $confirmation = Read-Host 'Start the installer now? (Y/N)'
-    if ($confirmation -notmatch '^(y|yes)
-
-function Invoke-PATerminalMenu {
-    [CmdletBinding()]
-    param()
-
-    while ($true) {
-        Clear-Host
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
-        Write-Host '========================================' -ForegroundColor Cyan
-        Write-Host ''
-        Write-Host '  1. List credentials'
-        Write-Host '  2. Add credential'
-        Write-Host '  3. Edit credential'
-        Write-Host '  4. Delete credential'
-        Write-Host '  5. Search credentials'
-        Write-Host '  6. Type password'
-        Write-Host '  7. Configure a global shortcut'
-        Write-Host '  8. Activate global shortcuts'
-        Write-Host '  9. Install PasswordAssistant'
-        Write-Host '  0. Exit'
-        Write-Host ''
-
-        $choice = Read-Host 'Select an option'
-
-        switch ($choice) {
-            '1' { Show-PACredentialList }
-            '2' { Add-PACredentialFromMenu }
-            '3' { Update-PACredentialFromMenu }
-            '4' { Remove-PACredentialFromMenu }
-            '5' { Search-PACredentialFromMenu }
-            '6' { Send-PACredentialFromMenu }
-            '7' { Set-PACredentialShortcutFromMenu }
-            '8' { Start-PAGlobalHotkeyMode }
-            '9' { Install-PAPasswordAssistant }
-            '0' { return }
-            default { Write-Host 'Invalid option.' -ForegroundColor Yellow }
-        }
-
-        if ($choice -ne '0') {
-            Write-Host ''
-            $null = Read-Host 'Press Enter to continue'
-        }
-    }
-}
-
-Export-ModuleMember -Function 'Invoke-PATerminalMenu'
-) {
+    if ($confirmation -notmatch '^(y|yes)$') {
         Write-Host 'Installation cancelled.' -ForegroundColor Yellow
         return
     }
 
     try {
         & $env:ComSpec /d /c "`"$installerPath`""
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "The installer exited with code $LASTEXITCODE." -ForegroundColor Yellow
+        $installerExitCode = $LASTEXITCODE
+
+        if ($installerExitCode -ne 0) {
+            Write-Host "The installer exited with code $installerExitCode." -ForegroundColor Yellow
         }
     }
     catch {
-        Write-Host 'The installer could not be started.' -ForegroundColor Red
+        Write-Host "The installer could not be started: $($_.Exception.Message)" -ForegroundColor Red
     }
 }
 
