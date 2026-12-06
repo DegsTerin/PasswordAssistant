@@ -39,7 +39,9 @@ The installer:
 
 The installer works in the current user context. It does not require administrator privileges. It does not install PowerShell or Git. Install those prerequisites first.
 
-If the target directory already exists but is not a Git repository, the installer stops. It does not overwrite that directory.
+If the target directory already contains this repository, the installer updates the existing clean `main` branch with a fast-forward-only pull. It verifies the repository remote and branch before updating. If the working tree contains local changes, the installer stops without overwriting them. If the directory exists but is not a Git repository, the installer also stops. It does not delete or recreate the installation directory.
+
+The installer then configures the `pa` command. Open a new PowerShell 7 terminal after the update so that the new application files are loaded.
 
 ## Option 4: Install from the application menu
 
@@ -48,9 +50,10 @@ If PasswordAssistant is already running, select **9. Install PasswordAssistant**
 Before starting, the application explains the process and asks for confirmation. The installer then:
 
 1. Checks for PowerShell 7.4 or later and Git.
-2. Clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not already contain a Git repository.
-3. Reuses an existing Git repository at that location without updating it.
-4. Configures the `pa` command in the current user's PowerShell 7 profile.
+2. Clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not exist.
+3. Updates an existing clean clone on `main` with a fast-forward-only pull.
+4. Stops without overwriting local changes or an unrelated repository.
+5. Configures the `pa` command in the current user's PowerShell 7 profile.
 
 The menu runs the installer from the current repository. It does not depend on the terminal's current directory. Administrator privileges are not required.
 
@@ -62,7 +65,7 @@ pa
 
 If PowerShell 7.4 or later or Git is missing, install the prerequisite and run the installer again. The installer does not install these prerequisites.
 
-## Option 4: Configure an existing clone
+## Option 5: Configure an existing clone
 
 To add a short `pa` command to the current user's PowerShell 7 profile:
 
