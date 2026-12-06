@@ -75,6 +75,7 @@ Describe 'Numbered credential selection' {
             }
             $selected = Select-PACredentialFromMenu -Records $records -Prompt 'Credential number'
             $selected | Should -BeNullOrEmpty
+            $script:PAActionCancelled | Should -BeTrue
         }
     }
 
