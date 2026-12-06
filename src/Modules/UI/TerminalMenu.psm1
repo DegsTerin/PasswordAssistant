@@ -721,7 +721,7 @@ function Invoke-PATerminalMenu {
     [CmdletBinding()]
     param()
 
-    while ($true) {
+    :MenuLoop while ($true) {
         Clear-Host
         Write-Host '========================================' -ForegroundColor Cyan
         Write-Host '           PASSWORD ASSISTANT' -ForegroundColor Cyan
@@ -768,7 +768,7 @@ function Invoke-PATerminalMenu {
 
             if ($script:PAActionCancelled) {
                 $script:PAActionCancelled = $false
-                break
+                continue MenuLoop
             }
 
             do {
