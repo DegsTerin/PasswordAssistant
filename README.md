@@ -121,7 +121,11 @@ Credential lists display a sequential number and the full credential ID. Use the
 
 ## Global shortcuts
 
-Configure shortcuts in the terminal menu. Select **Activate global shortcuts** to enter shortcut-listening mode. Press Escape in the terminal to stop that mode.
+Select **Configure a global shortcut**, choose a credential, and press the desired key combination when prompted. Do not type the shortcut name. Press Backspace during capture to remove the current shortcut, or Escape to cancel. A combination can be assigned to only one credential.
+
+Select **Activate global shortcuts** to enter shortcut-listening mode. Press the configured combination in another application to start password input after a three-second delay. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
+
+See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, keyboard layout requirements, and input limitations.
 
 ## Troubleshooting
 
