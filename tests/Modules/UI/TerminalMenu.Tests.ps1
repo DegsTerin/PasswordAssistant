@@ -183,7 +183,7 @@ Describe 'Global shortcut definitions' {
         }
     }
 
-    It 'waits three seconds after a hotkey and then sends the matching stored password' {
+    It 'sends the matching stored password immediately without a countdown' {
         InModuleScope TerminalMenu {
             $password = [System.Security.SecureString]::new()
             $password.AppendChar('x')
@@ -204,7 +204,7 @@ Describe 'Global shortcut definitions' {
             try {
                 Invoke-PACredentialHotkey -CredentialRecord $credential
 
-                Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 3 }
+                Should -Invoke Start-Sleep -Times 0 -Exactly
                 Should -Invoke Send-PAPassword -Times 1 -Exactly
             }
             finally {

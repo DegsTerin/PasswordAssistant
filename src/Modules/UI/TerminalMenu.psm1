@@ -567,10 +567,7 @@ function Invoke-PACredentialHotkey {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [psobject] $CredentialRecord,
-
-        [ValidateRange(0, 30)]
-        [int] $DelaySeconds = 3
+        [psobject] $CredentialRecord
     )
 
     $stored = Get-PAStoredCredential -TargetName $CredentialRecord.TargetName
@@ -581,11 +578,6 @@ function Invoke-PACredentialHotkey {
     }
 
     try {
-        Write-Host ("Shortcut detected for {0}. Password input starts in {1} seconds." -f $CredentialRecord.Name, $DelaySeconds) -ForegroundColor Yellow
-        if ($DelaySeconds -gt 0) {
-            Start-Sleep -Seconds $DelaySeconds
-        }
-
         Send-PAPassword -Password $stored.Password
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }
@@ -643,7 +635,7 @@ function Start-PAGlobalHotkeyMode {
 
             while ($listener.TryDequeue([ref]$hotkeyId)) {
                 $credential = $credentialLookup[$hotkeyId]
-                Invoke-PACredentialHotkey -CredentialRecord $credential -DelaySeconds 3
+                Invoke-PACredentialHotkey -CredentialRecord $credential
             }
 
             if ([Console]::KeyAvailable) {
