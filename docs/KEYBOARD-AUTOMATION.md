@@ -2,7 +2,7 @@
 
 ## Password input workflow
 
-The terminal menu allows the user to select a credential and request password input. After any menu action, press Enter to repeat the selected action or Escape to return to the main menu. Credential-selection prompts also accept Escape to cancel the selection.
+The manual terminal workflow (option 6) allows the user to select a credential and request password input. After any menu action, press Enter to repeat the selected action or Escape to return to the main menu. Credential-selection prompts also accept Escape to cancel the selection.
 
 The application then:
 
@@ -55,7 +55,7 @@ Use this feature only when the intended application and input field are visible 
 5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel. During credential selection, press Escape to cancel.
 6. Select **Activate global shortcuts**.
 7. Focus the intended input field in the target application.
-8. Press the configured shortcut. Password input starts after a three-second delay.
+8. Press the configured shortcut. Password input starts immediately. Global-shortcut mode does not use a countdown.
 9. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
 
 A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode. Shortcuts saved by earlier versions that do not include all three modifiers must be configured again using Ctrl+Alt+Shift.
