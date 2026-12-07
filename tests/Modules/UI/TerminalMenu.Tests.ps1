@@ -195,17 +195,29 @@ Describe 'Global shortcut definitions' {
             $credential = [pscustomobject]@{
                 Name = 'Synthetic test credential'
                 TargetName = 'PasswordAssistant:synthetic-hotkey-test'
+                Shortcut = 'Ctrl+Alt+Shift+F11'
             }
+            $script:hotkeyInputOrder = [System.Collections.Generic.List[string]]::new()
 
             Mock Get-PAStoredCredential { $stored }
+            Mock Wait-PAHotkeyKeysReleased {
+                param($PrimaryVirtualKey)
+                [void]$script:hotkeyInputOrder.Add("wait:$PrimaryVirtualKey")
+            }
             Mock Start-Sleep {}
-            Mock Send-PAPassword {}
+            Mock Send-PAPassword {
+                [void]$script:hotkeyInputOrder.Add('send')
+            }
 
             try {
                 Invoke-PACredentialHotkey -CredentialRecord $credential
 
+                Should -Invoke Wait-PAHotkeyKeysReleased -Times 1 -Exactly -ParameterFilter {
+                    $PrimaryVirtualKey -eq 122
+                }
                 Should -Invoke Start-Sleep -Times 0 -Exactly
                 Should -Invoke Send-PAPassword -Times 1 -Exactly
+                ($script:hotkeyInputOrder -join ',') | Should -Be 'wait:122,send'
             }
             finally {
                 $password.Dispose()

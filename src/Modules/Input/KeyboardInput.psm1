@@ -6,6 +6,8 @@ using System.ComponentModel;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Diagnostics;
+using System.Threading;
 
 namespace PasswordAssistant.Input
 {
@@ -188,6 +190,51 @@ namespace PasswordAssistant.Input
             }
         }
 
+        private static bool AreHotkeyKeysPressed(UInt16 primaryKey)
+        {
+            UInt16[] hotkeyKeys = new UInt16[]
+            {
+                VirtualKeyShift,
+                VirtualKeyControl,
+                VirtualKeyMenu,
+                primaryKey
+            };
+
+            try
+            {
+                foreach (UInt16 virtualKey in hotkeyKeys)
+                {
+                    if ((GetAsyncKeyState(virtualKey) & 0x8000) != 0)
+                        return true;
+                }
+
+                return false;
+            }
+            finally
+            {
+                Array.Clear(hotkeyKeys, 0, hotkeyKeys.Length);
+            }
+        }
+
+        public static void WaitForHotkeyKeysToBeReleased(UInt32 primaryVirtualKey)
+        {
+            if (primaryVirtualKey == 0 || primaryVirtualKey > UInt16.MaxValue)
+                throw new ArgumentOutOfRangeException("primaryVirtualKey");
+
+            const Int64 timeoutMilliseconds = 2000;
+            const Int32 pollIntervalMilliseconds = 10;
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            UInt16 primaryKey = (UInt16)primaryVirtualKey;
+
+            while (AreHotkeyKeysPressed(primaryKey))
+            {
+                if (stopwatch.ElapsedMilliseconds >= timeoutMilliseconds)
+                    throw new TimeoutException("The shortcut keys remained pressed. Release Ctrl, Alt, Shift, and the primary shortcut key, then try again.");
+
+                Thread.Sleep(pollIntervalMilliseconds);
+            }
+        }
+
         private static void SendOrThrow(NativeInput[] inputs, Int32 inputCount)
         {
             UInt32 sent = SendInput(
@@ -280,6 +327,17 @@ if (-not ('PasswordAssistant.Input.KeyboardAutomation' -as [type])) {
     Add-Type -TypeDefinition $nativeSource -Language CSharp -ErrorAction Stop
 }
 
+function Wait-PAHotkeyKeysReleased {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateRange(1, 65535)]
+        [uint32] $PrimaryVirtualKey
+    )
+
+    [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased($PrimaryVirtualKey)
+}
+
 function Send-PAPassword {
     [CmdletBinding()]
     param(
@@ -290,4 +348,4 @@ function Send-PAPassword {
     [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password)
 }
 
-Export-ModuleMember -Function 'Send-PAPassword'
+Export-ModuleMember -Function 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'
