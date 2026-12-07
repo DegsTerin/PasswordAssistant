@@ -348,4 +348,4 @@ function Send-PAPassword {
     [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password)
 }
 
-Export-ModuleMember -Function 'Send-PAPassword'
+Export-ModuleMember -Function 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'
