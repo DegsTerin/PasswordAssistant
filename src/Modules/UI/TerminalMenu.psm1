@@ -578,6 +578,8 @@ function Invoke-PACredentialHotkey {
     }
 
     try {
+        $hotkeyDefinition = ConvertTo-PAHotkeyDefinition -Shortcut $CredentialRecord.Shortcut
+        Wait-PAHotkeyKeysReleased -PrimaryVirtualKey $hotkeyDefinition.VirtualKey
         Send-PAPassword -Password $stored.Password
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }

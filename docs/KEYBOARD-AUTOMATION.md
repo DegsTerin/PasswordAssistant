@@ -55,7 +55,7 @@ Use this feature only when the intended application and input field are visible 
 5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel. During credential selection, press Escape to cancel.
 6. Select **Activate global shortcuts**.
 7. Focus the intended input field in the target application.
-8. Press the configured shortcut. Password input starts immediately. Global-shortcut mode does not use a countdown.
+8. Press the configured shortcut. PasswordAssistant waits only until Ctrl, Alt, Shift, and the primary shortcut key are released, then starts password input. This is not a fixed countdown. If the keys remain pressed for two seconds, the operation is cancelled.
 9. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
 
 A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode. Shortcuts saved by earlier versions that do not include all three modifiers must be configured again using Ctrl+Alt+Shift.

@@ -19,4 +19,16 @@ Describe 'Keyboard input safeguards' {
             $emptyPassword.Dispose()
         }
     }
+
+    It 'rejects an invalid primary shortcut key before accessing Windows keyboard state' {
+        {
+            [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased(0)
+        } | Should -Throw '*primaryVirtualKey*'
+    }
+
+    It 'waits for the primary shortcut key and modifiers to be released on Windows' -Skip:(-not $IsWindows) {
+        {
+            [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased(0x7A)
+        } | Should -Not -Throw
+    }
 }
