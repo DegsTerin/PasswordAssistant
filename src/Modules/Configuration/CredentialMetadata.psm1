@@ -13,6 +13,17 @@ function Get-PAMetadataPath {
     Join-Path $env:LOCALAPPDATA 'PasswordAssistant\credentials.json'
 }
 
+# Hold the per-user lock across both the vault write and the metadata commit.
+function Open-PACredentialWriteLock {
+    [CmdletBinding()]
+    param()
+
+    $directory = Split-Path -Parent (Get-PAMetadataPath)
+    $null = [System.IO.Directory]::CreateDirectory($directory)
+    $path = Join-Path $directory 'credentials.lock'
+    [System.IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
+}
+
 function Read-PAMetadataDocument {
     [CmdletBinding()]
     param(
@@ -222,27 +233,32 @@ function Set-PACredentialShortcut {
         [string] $Shortcut = ''
     )
 
-    $path = Get-PAMetadataPath
-    $document = Read-PAMetadataDocument -Path $path
-    $entry = @($document.Credentials | Where-Object { $_.Id -eq $Id.ToString() }) | Select-Object -First 1
-
-    if ($null -eq $entry) {
-        throw 'The selected credential metadata entry does not exist.'
+    if (-not $PSCmdlet.ShouldProcess($Id, 'Update global shortcut')) {
+        return
     }
 
-    if (-not [string]::IsNullOrWhiteSpace($Shortcut)) {
-        $conflict = @($document.Credentials | Where-Object {
-            $_.Id -ne $Id.ToString() -and
-            $_.Contains('Shortcut') -and
-            $_.Shortcut -eq $Shortcut
-        })
+    $lock = Open-PACredentialWriteLock
+    try {
+        $path = Get-PAMetadataPath
+        $document = Read-PAMetadataDocument -Path $path
+        $entry = @($document.Credentials | Where-Object { $_.Id -eq $Id.ToString() }) | Select-Object -First 1
 
-        if ($conflict.Count -gt 0) {
-            throw 'This keyboard shortcut is already assigned to another credential.'
+        if ($null -eq $entry) {
+            throw 'The selected credential metadata entry does not exist.'
         }
-    }
 
-    if ($PSCmdlet.ShouldProcess($entry.Name, 'Update global shortcut')) {
+        if (-not [string]::IsNullOrWhiteSpace($Shortcut)) {
+            $conflict = @($document.Credentials | Where-Object {
+                $_.Id -ne $Id.ToString() -and
+                $_.Contains('Shortcut') -and
+                $_.Shortcut -eq $Shortcut
+            })
+
+            if ($conflict.Count -gt 0) {
+                throw 'This keyboard shortcut is already assigned to another credential.'
+            }
+        }
+
         $entry.Shortcut = $Shortcut
         Write-PAMetadataDocument -Path $path -Document $document
 
@@ -254,9 +270,13 @@ function Set-PACredentialShortcut {
             Shortcut   = $Shortcut
         }
     }
+    finally {
+        $lock.Dispose()
+    }
 }
 
 Export-ModuleMember -Function @(
+    'Open-PACredentialWriteLock'
     'Get-PACredentialRecord'
     'Add-PACredentialRecord'
     'Update-PACredentialRecord'

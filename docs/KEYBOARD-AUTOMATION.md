@@ -6,11 +6,11 @@ The manual terminal workflow (option 6) allows the user to select a credential a
 
 The application then:
 
-1. Retrieves the password from Windows Credential Manager as a SecureString.
-2. Asks the user to switch to the intended application.
+1. Records the terminal window and retrieves the password from Windows Credential Manager as a SecureString.
+2. Asks the user to press Enter in the terminal and then switch to the intended password field.
 3. Waits for a three-second countdown.
 4. Captures the foreground window and its active keyboard layout.
-5. Cancels if the PasswordAssistant process is still the foreground process.
+5. Cancels if the original terminal window is active, including another tab in that window, or if the foreground window belongs to the PasswordAssistant process.
 6. Maps each password character to a virtual key and the required modifier keys for the target keyboard layout.
 7. Sends key-down and key-up events through the Windows SendInput API.
 8. Checks that the foreground window has not changed.
