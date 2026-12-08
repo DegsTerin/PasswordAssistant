@@ -34,7 +34,7 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 - [x] Implement initial foreground-window validation.
 - [x] Implement keyboard input through supported Windows APIs.
 - [x] Check foreground-window identity before and after password input.
-- [x] Send Enter only after successful password input and a foreground-window recheck.
+- [x] Leave form submission to the user and reject control characters.
 - [x] Document UIPI and protected-field limitations.
 
 ## Stage 6: Global shortcuts
@@ -47,8 +47,9 @@ This roadmap is provisional. Each stage requires review before the next stage ex
 
 ## Stage 7: Hardening and packaging
 
-- [ ] Add broader Pester coverage.
+- [x] Cover rollback, stale assignments, index recovery and the installer with synthetic Pester fixtures.
 - [x] Add PSScriptAnalyzer configuration and CI checks.
 - [ ] Review secret lifetime and error handling.
-- [ ] Add installer and uninstall behaviour.
-- [ ] Document installation, operation, and recovery.
+- [x] Support installation, clean fast-forward updates and removal of the managed profile launcher.
+- [x] Document installation, operation, and metadata recovery.
+- [ ] Qualify foreground input interactively on ABNT2 and US layouts before a tagged release.

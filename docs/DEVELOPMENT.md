@@ -38,13 +38,13 @@ Pull requests should explain the change, list validation performed, identify kno
 Install the development tools:
 
 ```powershell
-Install-Module -Name Pester -MinimumVersion 5.0.0 -Scope CurrentUser
-Install-Module -Name PSScriptAnalyzer -Scope CurrentUser
+Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser
+Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser
 ```
 
 Run the test suite and static analysis from the repository root:
 
 ```powershell
 Invoke-Pester -Path ./tests -CI
-Invoke-ScriptAnalyzer -Path ./src -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
+pwsh -NoProfile -File ./tools/Test-StaticAnalysis.ps1
 ```

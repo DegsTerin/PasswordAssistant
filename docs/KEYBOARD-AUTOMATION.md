@@ -6,11 +6,11 @@ The manual terminal workflow (option 6) allows the user to select a credential a
 
 The application then:
 
-1. Records the terminal window and retrieves the password from Windows Credential Manager as a SecureString.
+1. Records the terminal window.
 2. Asks the user to press Enter in the terminal and then switch to the intended password field.
-3. Waits for a three-second countdown.
+3. Waits for the three-second countdown, then retrieves the password as a SecureString.
 4. Captures the foreground window and its active keyboard layout.
-5. Cancels if the original terminal window is active, including another tab in that window, or if the foreground window belongs to the PasswordAssistant process.
+5. In the same Windows Terminal window, permits input only when a different tab is selected and its terminal pane has focus. The original tab, tab headers, search boxes and unidentified targets are blocked. Other terminal hosts retain the window-level check.
 6. Maps each password character to a virtual key and the required modifier keys for the target keyboard layout.
 7. Sends key-down and key-up events through the Windows SendInput API.
 8. Checks that the foreground window has not changed.
@@ -19,13 +19,19 @@ The application does not press Enter or submit the form. The user remains in con
 
 The password is not copied to the clipboard. The input sequence does not use Unicode packet events. It uses virtual-key events so that console applications can process the input as keyboard activity.
 
+## Ubuntu / WSL in another Windows Terminal tab
+
+Keep the assistant tab focused while starting option 6 or 8. For option 8, wait for the activation message, select the Ubuntu tab, focus the password prompt and press and release the shortcut. For option 6, switch tabs during the countdown. At a sudo prompt, typed characters normally remain invisible. Press Enter yourself to submit.
+
+Windows UI Automation identifies the selected tab and its focused terminal pane. Setup briefly writes a random marker to the assistant console to verify which tab owns it. Matching tab titles are supported. If the assistant cannot verify its terminal, keep the tab focused and retry. A second Windows Terminal window also requires an identified destination tab and pane. Turn off Windows Terminal broadcast input before typing a password in a split tab. Stop the listener before moving its tab to another window, then reactivate it there.
+
 ## Keyboard layout support
 
 Password characters must be directly available through the keyboard layout active in the target window. The application uses the target window's input locale to map characters to virtual keys and modifier states.
 
 If a character cannot be mapped by that layout, the application cancels before sending any part of the password. It does not fall back to Unicode packet input because that input method is not handled consistently by console applications and terminal sessions.
 
-The application also accounts for Caps Lock when mapping letters. Release Ctrl, Alt, and Shift before the countdown finishes. The application stops if a modifier key is still held when input begins.
+The application also accounts for Caps Lock when mapping letters. Release the Windows keys, Ctrl, Alt, and Shift before the countdown finishes. The application stops if a modifier key is still held when input begins.
 
 ## Windows API
 
@@ -50,12 +56,12 @@ Use this feature only when the intended application and input field are visible 
 
 1. Select **Configure a global shortcut** in the terminal menu.
 2. Choose a credential.
-3. When prompted, press the desired key combination. Ctrl, Alt, and Shift are all required. Use exactly one primary key: F1-F12, A-Z, or 0-9. Prefer F1-F12, then A-Z, then 0-9.
+3. When prompted, press the desired key combination. Ctrl, Alt, and Shift are all required. Use exactly one primary key: F1-F11, A-Z, or 0-9. Prefer F1-F11, then A-Z, then 0-9.
 4. Check the detected combination before it is saved.
 5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel. During credential selection, press Escape to cancel.
 6. Select **Activate global shortcuts**.
 7. Focus the intended input field in the target application.
-8. Press the configured shortcut. PasswordAssistant waits only until Ctrl, Alt, Shift, and the primary shortcut key are released, then starts password input. This is not a fixed countdown. If the keys remain pressed for two seconds, the operation is cancelled.
+8. Press the configured shortcut. The listener records the active window when it receives the shortcut. In the assistant’s Windows Terminal window it also records the selected tab and focused pane, and checks both again before sending. A different window at the start of input cancels the operation. PasswordAssistant waits only until Ctrl, Alt, Shift, and the primary shortcut key are released, then starts password input. This is not a fixed countdown. If the keys remain pressed for two seconds, the operation is cancelled.
 9. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
 
 A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode. Shortcuts saved by earlier versions that do not include all three modifiers must be configured again using Ctrl+Alt+Shift.
@@ -66,11 +72,11 @@ There is no key combination that is guaranteed to be unused by every Windows app
 
 Prefer these combinations, in this order:
 
-1. **Ctrl+Alt+Shift+F1 through Ctrl+Alt+Shift+F12.**
+1. **Ctrl+Alt+Shift+F1 through Ctrl+Alt+Shift+F11.**
 2. **Ctrl+Alt+Shift+A through Ctrl+Alt+Shift+Z.**
 3. **Ctrl+Alt+Shift+0 through Ctrl+Alt+Shift+9.**
 
-All three modifiers are mandatory. Using Ctrl+Alt+Shift reduces the chance of accidental activation. Function keys F1-F12 are the preferred starting point. The letter and number combinations are alternatives when those function-key combinations are already in use.
+All three modifiers are mandatory. Using Ctrl+Alt+Shift reduces the chance of accidental activation. Function keys F1-F11 are the preferred starting point. The letter and number combinations are alternatives when those function-key combinations are already in use.
 
 These are recommendations, not a guarantee that a combination is free on every computer. Check shortcuts used by Windows, the active terminal, desktop environments, and other applications. Test each combination before relying on it.
 
@@ -87,3 +93,11 @@ Avoid common system and application shortcuts, including:
 PasswordAssistant registers its global shortcuts on the Windows computer where it runs. When you use SSH to access a Linux system, the shortcut is still handled by the local Windows system. The Linux system's desktop shortcuts do not register the PasswordAssistant hotkey, but shortcuts that are handled by the local Windows system or the active terminal application can still conflict.
 
 If a combination is already registered by Windows or another application, registration may fail or the other application may receive the shortcut. Choose another combination in that case.
+
+## Global shortcut changes and partial input
+
+Activations queued for more than a second expire. The application checks for Escape between activations and after key release. It revalidates the saved assignment before reading the password. Reactivate shortcuts after changing an assignment in another session.
+
+Control characters cannot be entered through keyboard automation. If Windows accepts only part of a sequence, check and clear the destination field before retrying. Use the interactive qualification steps in the [testing guide](../tests/README.md) for each keyboard layout.
+
+Windows reserves F12 for debugging. Reassign any saved F12 shortcut with option 7. Option 10 identifies bindings that require attention.

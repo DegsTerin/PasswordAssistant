@@ -14,7 +14,7 @@ The credential module exposes:
 - \`Get-PAStoredCredential\`: retrieve a credential as a SecureString.
 - \`Remove-PAStoredCredential\`: delete a credential, with PowerShell confirmation support.
 
-Credential targets should use the application namespace, for example \`PasswordAssistant:<guid>\`. Human-readable labels and categories belong in the non-secret metadata store, which will be implemented separately.
+Credential targets should use the application namespace, for example \`PasswordAssistant:<guid>\`. Human-readable labels and categories belong in the metadata index under the current user’s local application data.
 
 ## Persistence
 
@@ -49,3 +49,8 @@ Remove-PAStoredCredential -TargetName $target
 \`\`\`
 
 Do not use a real production password for manual or automated tests.
+
+
+## Metadata recovery
+
+Every successful replacement of the validated index retains its previous contents in `credentials.json.bak`. The index contains labels, categories, storage identifiers, revisions and shortcuts. Option 10 reports the status of the current file and backup. Restoring requires typing RESTORE and affects the index only. A restored record whose vault entry is missing can be recovered from option 3 with a replacement password. A vault entry created since the backup can lose its index association when an older index is restored.

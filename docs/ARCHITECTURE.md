@@ -28,7 +28,7 @@ The initial interface is an interactive PowerShell 7 terminal menu. The terminal
 | Keyboard input | Send keystrokes to the intended foreground application |
 | Validation | Validate input, configuration, and operating-system support |
 
-## Planned repository layout
+## Repository layout
 
 ```text
 PasswordAssistant/
@@ -48,13 +48,13 @@ PasswordAssistant/
 └── README.md
 ```
 
-Directories will be populated as their components are implemented.
+The modules under src separate metadata, native storage, input and terminal actions.
 
 ## Runtime model
 
-The terminal interface and global shortcut listener have different runtime needs. A global shortcut requires a message-processing loop that remains active while the application is running. The implementation must not block the terminal UI in a way that prevents normal menu interaction.
+The terminal interface and global shortcut listener have different runtime needs. A global shortcut requires a message-processing loop that remains active while the application is running. Shortcut mode owns the terminal until the user presses Escape.
 
-The global shortcut listener runs on a dedicated message-loop thread. It releases every registered shortcut when shortcut mode stops. Windows runtime validation is still required.
+The global shortcut listener runs on a dedicated message-loop thread. It releases every registered shortcut when shortcut mode stops. Windows CI covers registration, conflict reporting and reuse after disposal.
 
 ## Keyboard automation safeguards
 

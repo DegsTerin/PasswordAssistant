@@ -1,13 +1,9 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 
 set "REPOSITORY_URL=https://github.com/DegsTerin/PasswordAssistant.git"
 set "INSTALL_DIRECTORY=%LOCALAPPDATA%\Programs\PasswordAssistant"
 set "POWERSHELL_EXE="
-set "CURRENT_BRANCH="
-set "REMOTE_URL="
-set "WORKTREE_STATUS="
-set "CURRENT_COMMIT="
 
 for /f "delims=" %%I in ('where.exe pwsh.exe 2^>nul') do if not defined POWERSHELL_EXE set "POWERSHELL_EXE=%%I"
 
@@ -44,97 +40,64 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if exist "%INSTALL_DIRECTORY%" (
-    if not exist "%INSTALL_DIRECTORY%\.git" (
-        echo The installation directory exists but is not a Git repository.
-        echo Move or rename this directory, then run the installer again.
-        pause
-        exit /b 1
-    )
-
-    echo Checking the existing PasswordAssistant installation...
-
-    for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" rev-parse --is-inside-work-tree 2^>nul') do if "%%I"=="true" set "WORKTREE_STATUS=true"
-    if not defined WORKTREE_STATUS (
-        echo The existing directory is not a valid Git working tree.
-        pause
-        exit /b 1
-    )
-
-    for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" remote get-url origin 2^>nul') do set "REMOTE_URL=%%I"
-    if /i not "!REMOTE_URL!"=="%REPOSITORY_URL%" (
-        echo The existing repository does not use the expected GitHub remote.
-        echo Expected: %REPOSITORY_URL%
-        echo Found: !REMOTE_URL!
-        echo No files were changed.
-        pause
-        exit /b 1
-    )
-
-    for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" branch --show-current 2^>nul') do set "CURRENT_BRANCH=%%I"
-    if /i not "!CURRENT_BRANCH!"=="main" (
-        echo The existing repository is not on the main branch.
-        echo Current branch: !CURRENT_BRANCH!
-        echo Switch to main and run the installer again.
-        echo No files were changed.
-        pause
-        exit /b 1
-    )
-
-    for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" status --porcelain 2^>nul') do set "WORKTREE_STATUS=dirty"
-    if defined WORKTREE_STATUS if /i "!WORKTREE_STATUS!"=="dirty" (
-        echo The existing repository contains local changes.
-        echo Commit, stash, or review those changes before updating.
-        echo The installer will not overwrite local work.
-        pause
-        exit /b 1
-    )
-
-    echo Downloading the latest main branch...
-    git -C "%INSTALL_DIRECTORY%" fetch origin main
+rem Read the bundled worker into a temporary file before the installed copy is updated.
+set "PA_INSTALL_SOURCE=%~f0"
+(
+    "%POWERSHELL_EXE%" -NoLogo -NoProfile -Command "$ErrorActionPreference = 'Stop'; $lines = [IO.File]::ReadAllLines($env:PA_INSTALL_SOURCE); $start = [Array]::IndexOf($lines,'#requires -Version 7.4'); if ($start -lt 0) { throw 'Incomplete installer.' }; $dir = [IO.Directory]::CreateTempSubdirectory('PasswordAssistant-'); $file = Join-Path $dir.FullName 'worker.ps1'; try { [IO.File]::WriteAllLines($file,$lines[$start..($lines.Length-1)]); & $file } catch [System.Management.Automation.PSSecurityException] { [Console]::Error.WriteLine('PowerShell policy blocked the installer script. Use an installation method approved for this computer.'); exit 1 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 } finally { [IO.File]::Delete($file); $dir.Delete() }; exit 0"
     if errorlevel 1 (
-        echo The update check failed. The existing installation was not reset.
+        echo Installation did not complete.
         pause
         exit /b 1
     )
-
-    git -C "%INSTALL_DIRECTORY%" pull --ff-only origin main
-    if errorlevel 1 (
-        echo The update could not be applied as a fast-forward.
-        echo Review the repository state before running the installer again.
-        pause
-        exit /b 1
-    )
-
-    echo PasswordAssistant has been updated.
-) else (
-    if not exist "%LOCALAPPDATA%\Programs" mkdir "%LOCALAPPDATA%\Programs"
-
-    echo Cloning PasswordAssistant...
-    git clone --branch main --single-branch "%REPOSITORY_URL%" "%INSTALL_DIRECTORY%"
-    if errorlevel 1 (
-        echo Repository download failed.
-        pause
-        exit /b 1
-    )
-)
-
-for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" rev-parse --short HEAD 2^>nul') do set "CURRENT_COMMIT=%%I"
-
-echo.
-echo Installed version: %CURRENT_COMMIT%
-echo Configuring the pa command...
-"%POWERSHELL_EXE%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIRECTORY%\tools\Configure-PasswordAssistant.ps1" -ProjectPath "%INSTALL_DIRECTORY%"
-if errorlevel 1 (
-    echo.
-    echo Configuration failed. Review the error above.
     pause
-    exit /b 1
+    exit /b 0
 )
 
-echo.
-echo Installation and command configuration completed.
-echo Open a new PowerShell 7 terminal and run: pa
-echo Application launcher: "%INSTALL_DIRECTORY%\PasswordAssistant.cmd"
-pause
-endlocal
+#requires -Version 7.4
+$ErrorActionPreference = 'Stop'
+$destination = $env:INSTALL_DIRECTORY
+$repository = $env:REPOSITORY_URL
+
+function Invoke-InstallGit {
+    param([string[]] $Arguments)
+    $output = & git @Arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Git could not complete the installation step.' }
+    $output
+}
+
+if (Test-Path -LiteralPath $destination) {
+    if (-not (Test-Path -LiteralPath (Join-Path $destination '.git'))) {
+        throw 'The installation folder exists and is not a PasswordAssistant clone.'
+    }
+    $prefix = @('-C', $destination)
+    $remote = Invoke-InstallGit ($prefix + @('config', '--get', 'remote.origin.url'))
+    if ($remote -ne $repository) { throw 'The installation has a different Git origin.' }
+    $branch = Invoke-InstallGit ($prefix + @('symbolic-ref', '--short', 'HEAD'))
+    $changes = Invoke-InstallGit ($prefix + @('status', '--porcelain'))
+    if ($branch -cne 'main' -or $changes) { throw 'The update requires a clean main branch.' }
+    Invoke-InstallGit ($prefix + @('fetch', 'origin', 'main'))
+    & git @prefix merge-base --is-ancestor HEAD FETCH_HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'The installation has local commits. Review them before updating.' }
+    Invoke-InstallGit ($prefix + @('merge', '--ff-only', 'FETCH_HEAD'))
+}
+else {
+    $parent = Split-Path -Parent $destination
+    $null = [IO.Directory]::CreateDirectory($parent)
+    $stage = Join-Path $parent ('.PasswordAssistant-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Invoke-InstallGit @('clone', '--branch', 'main', '--single-branch', $repository, $stage)
+        [IO.Directory]::Move($stage, $destination)
+    }
+    finally {
+        if ([IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    }
+}
+$version = Invoke-InstallGit @('-C', $destination, 'rev-parse', '--short', 'HEAD')
+$configurator = Join-Path $destination 'tools\Configure-PasswordAssistant.ps1'
+& $env:POWERSHELL_EXE -NoLogo -NoProfile -ExecutionPolicy Bypass -File $configurator -ProjectPath $destination
+if ($LASTEXITCODE -ne 0) { throw 'Profile configuration failed. Correct the error and retry.' }
+
+Write-Host "Installed folder: $destination"
+Write-Host "Installed version: $version"
+Write-Host 'On first setup, launcher migration or a change of folder, reload the profile once with . $PROFILE.'
+Write-Host 'Exit PasswordAssistant and run pwa in the same terminal.'

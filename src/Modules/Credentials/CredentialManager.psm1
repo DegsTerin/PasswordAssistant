@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 $nativeSource = @'
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security;
 
@@ -59,10 +60,42 @@ namespace PasswordAssistant.Native
         [DllImport("Advapi32.dll", SetLastError = false)]
         private static extern void CredFree(IntPtr buffer);
 
+        [DllImport("Advapi32.dll", EntryPoint = "CredEnumerateW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CredEnumerate(string filter, UInt32 flags, out UInt32 count, out IntPtr entries);
+
+        public static (int Missing, int Unindexed) CompareIndex(string[] targets)
+        {
+            var missing = new HashSet<string>(targets, StringComparer.OrdinalIgnoreCase);
+            int unindexed = 0;
+            if (!CredEnumerate("PasswordAssistant:*", 0, out uint count, out IntPtr entries))
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error == ErrorNotFound) return (missing.Count, 0);
+                throw new Win32Exception(error, "Windows Credential Manager could not check the application entries.");
+            }
+            try
+            {
+                // Read only the type and target name. Do not materialise credential blobs.
+                int typeOffset = Marshal.OffsetOf<NativeCredential>(nameof(NativeCredential.Type)).ToInt32();
+                int nameOffset = Marshal.OffsetOf<NativeCredential>(nameof(NativeCredential.TargetName)).ToInt32();
+                for (int i = 0; i < count; i++)
+                {
+                    var entry = Marshal.ReadIntPtr(entries, checked(i * IntPtr.Size));
+                    if (Marshal.ReadInt32(entry, typeOffset) != GenericCredential) continue;
+                    string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(entry, nameOffset));
+                    if (!missing.Remove(name)) unindexed++;
+                }
+                return (missing.Count, unindexed);
+            }
+            finally { CredFree(entries); }
+        }
+
         private static void ValidateTargetName(string targetName)
         {
-            if (String.IsNullOrWhiteSpace(targetName))
-                throw new ArgumentException("The credential target name cannot be empty.", "targetName");
+            if (String.IsNullOrWhiteSpace(targetName) || !targetName.StartsWith("PasswordAssistant:", StringComparison.OrdinalIgnoreCase) ||
+                targetName.Length == "PasswordAssistant:".Length || Array.Exists(targetName.ToCharArray(), Char.IsControl))
+                throw new ArgumentException("The credential target must belong to PasswordAssistant.", "targetName");
 
             if (targetName.Length > 32767)
                 throw new ArgumentOutOfRangeException("targetName", "The credential target name is too long.");
@@ -75,15 +108,15 @@ namespace PasswordAssistant.Native
             if (password == null)
                 throw new ArgumentNullException("password");
 
+            if (password.Length == 0 || password.Length > MaximumCredentialBlobSize / 2)
+                throw new ArgumentOutOfRangeException("password", "Use a password of 1 to 1280 UTF-16 code units.");
+
             IntPtr passwordPointer = IntPtr.Zero;
 
             try
             {
-                passwordPointer = Marshal.SecureStringToGlobalAllocUnicode(password);
+                passwordPointer = Marshal.SecureStringToBSTR(password);
                 UInt32 passwordSize = checked((UInt32)(password.Length * 2));
-
-                if (passwordSize > MaximumCredentialBlobSize)
-                    throw new ArgumentOutOfRangeException("password", "The password exceeds the Windows Credential Manager size limit.");
 
                 NativeCredential credential = new NativeCredential();
                 credential.Type = GenericCredential;
@@ -99,11 +132,11 @@ namespace PasswordAssistant.Native
             finally
             {
                 if (passwordPointer != IntPtr.Zero)
-                    Marshal.ZeroFreeGlobalAllocUnicode(passwordPointer);
+                    Marshal.ZeroFreeBSTR(passwordPointer);
             }
         }
 
-        public static CredentialResult Read(string targetName)
+        public static CredentialResult Read(string targetName, bool includePassword = true)
         {
             ValidateTargetName(targetName);
 
@@ -129,6 +162,9 @@ namespace PasswordAssistant.Native
                 if (credential.CredentialBlobSize > MaximumCredentialBlobSize ||
                     credential.CredentialBlobSize % 2 != 0)
                     throw new InvalidOperationException("The stored credential has an invalid password payload.");
+
+                if (!includePassword)
+                    return new CredentialResult(credential.UserName, null);
 
                 int characterCount = checked((int)(credential.CredentialBlobSize / 2));
                 SecureString password = new SecureString();
@@ -195,10 +231,11 @@ function Get-PAStoredCredential {
     param(
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
-        [string] $TargetName
+        [string] $TargetName,
+        [switch] $InfoOnly
     )
 
-    $credential = [PasswordAssistant.Native.CredentialManager]::Read($TargetName)
+    $credential = [PasswordAssistant.Native.CredentialManager]::Read($TargetName, -not $InfoOnly)
 
     if ($null -eq $credential) {
         return $null

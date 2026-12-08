@@ -6,8 +6,7 @@ concurrency:
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
 
 permissions:
@@ -15,32 +14,60 @@ permissions:
 
 jobs:
   quality:
-    name: Tests and static analysis
+    name: Windows PowerShell Core (${{ matrix.shell }})
     runs-on: windows-latest
-
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: ['7.4', stable]
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Install Pester
+      - uses: actions/checkout@v4
+      - name: Select PowerShell
         shell: pwsh
         run: |
-          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-          Install-Module -Name Pester -MinimumVersion 5.0.0 -Force -Scope CurrentUser
-
-      - name: Install PSScriptAnalyzer
+          $exe = (Get-Command pwsh).Source
+          if ('${{ matrix.shell }}' -eq '7.4') {
+            $zip = Join-Path $env:RUNNER_TEMP 'pwsh.zip'
+            Invoke-WebRequest 'https://github.com/PowerShell/PowerShell/releases/download/v7.4.13/PowerShell-7.4.13-win-x64.zip' -OutFile $zip
+            if ((Get-FileHash $zip).Hash -ne '8fb52d2172d285b230c2857a90ba4dd28ecf6477ba4a91f91b6854a647b33b65') { throw 'PowerShell archive checksum mismatch.' }
+            $folder = Join-Path $env:RUNNER_TEMP 'pwsh74'
+            Expand-Archive -LiteralPath $zip -DestinationPath $folder
+            $exe = Join-Path $folder 'pwsh.exe'
+          }
+          "PA_TEST_SHELL=$exe" >> $env:GITHUB_ENV
+      - name: Install test dependencies
         shell: pwsh
         run: |
-          Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser
-
-      - name: Run Pester tests
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+      - name: Test
         shell: pwsh
         run: |
-          Invoke-Pester -Path ./tests -CI
-
-      - name: Run PSScriptAnalyzer
+          & $env:PA_TEST_SHELL -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1; $PSVersionTable.PSVersion.ToString(); Invoke-Pester -Path ./tests -CI'
+          exit $LASTEXITCODE
+      - name: Test two Windows Terminal tabs
+        if: matrix.shell == 'stable'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'terminal.zip'
+          Invoke-WebRequest 'https://github.com/microsoft/terminal/releases/download/v1.25.3131.0/Microsoft.WindowsTerminal_1.25.3131.0_x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '273d6f1502eca1b5bd95c43f5d4d7ec72cc503df340102f8659717e5bead3437') { throw 'Windows Terminal archive checksum mismatch.' }
+          $folder = Join-Path $env:RUNNER_TEMP 'terminal-tabs'
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          $terminal = Get-ChildItem $folder -Recurse -Filter WindowsTerminal.exe | Select-Object -First 1
+          New-Item (Join-Path $terminal.DirectoryName '.portable') -ItemType File -Force | Out-Null
+          ./tests/Interactive/Test-WindowsTerminalTabs.ps1 -TerminalExe $terminal.FullName
+          ./tests/Interactive/Test-WindowsTerminalTabs.ps1 -TerminalExe $terminal.FullName -SecondWindow
+      - name: Analyse source and tools
         if: always()
         shell: pwsh
         run: |
-          Invoke-ScriptAnalyzer -Path ./src -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
-          Invoke-ScriptAnalyzer -Path ./tools -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -EnableExit
+          & $env:PA_TEST_SHELL -NoProfile -File ./tools/Test-StaticAnalysis.ps1
+          exit $LASTEXITCODE
+      - name: Save test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pester-${{ matrix.shell }}
+          path: testResults.xml
+          if-no-files-found: error

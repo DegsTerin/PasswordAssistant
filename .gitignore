@@ -24,3 +24,5 @@ Desktop.ini
 *.tmp
 *.temp
 *.log
+
+testResults.xml

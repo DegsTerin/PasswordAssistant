@@ -11,6 +11,17 @@ using System.Threading;
 
 namespace PasswordAssistant.Input
 {
+    // These messages are safe to display during password entry.
+    public class PasswordInputException : InvalidOperationException
+    {
+        public PasswordInputException(string message) : base(message) {}
+    }
+
+    public sealed class PasswordFocusException : PasswordInputException
+    {
+        public PasswordFocusException(string message) : base(message) {}
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct KeyboardInput
     {
@@ -117,6 +128,9 @@ namespace PasswordAssistant.Input
             IntPtr keyboardLayout,
             bool capsLockEnabled)
         {
+            if (Char.IsControl(character))
+                throw new PasswordInputException("Passwords containing control characters cannot be typed safely.");
+
             Int16 mapping = VkKeyScanEx(character, keyboardLayout);
 
             if (mapping == -1)
@@ -173,7 +187,8 @@ namespace PasswordAssistant.Input
             {
                 VirtualKeyShift,
                 VirtualKeyControl,
-                VirtualKeyMenu
+                VirtualKeyMenu,
+                0x5B, 0x5C // Windows keys
             };
 
             try
@@ -242,9 +257,16 @@ namespace PasswordAssistant.Input
                 inputs,
                 Marshal.SizeOf(typeof(NativeInput)));
 
+            CheckInputResult(sent, (UInt32)inputCount, Marshal.GetLastWin32Error());
+        }
+
+        public static void CheckInputResult(UInt32 sent, UInt32 inputCount, Int32 errorCode)
+        {
+            if (sent > 0 && sent < inputCount)
+                throw new PasswordInputException("Some input was sent. Check and clear the target field before retrying.");
+
             if (sent != inputCount)
             {
-                Int32 errorCode = Marshal.GetLastWin32Error();
                 throw new Win32Exception(
                     errorCode,
                     "Windows did not accept the complete keyboard input sequence. Check the target application's security level and input restrictions.");
@@ -257,6 +279,18 @@ namespace PasswordAssistant.Input
         }
 
         public static void TypePassword(SecureString password, IntPtr expectedWindow)
+        {
+            TypePassword(password, expectedWindow, null, null);
+        }
+
+        public static void CheckTab(string expected, string current)
+        {
+            if (String.IsNullOrEmpty(expected) || expected != current)
+                throw new PasswordFocusException("The target terminal tab or pane changed or could not be identified. Password input cancelled.");
+        }
+
+        public static void TypePassword(SecureString password, IntPtr expectedWindow,
+                                        Func<IntPtr, string> readTab, string expectedTab)
         {
             if (password == null)
                 throw new ArgumentNullException("password");
@@ -272,7 +306,7 @@ namespace PasswordAssistant.Input
                 throw new InvalidOperationException("There is no active target window.");
 
             if (expectedWindow != IntPtr.Zero && targetWindow != expectedWindow)
-                throw new InvalidOperationException("The target window changed before password input.");
+                throw new PasswordFocusException("The target window changed before password input.");
 
             UInt32 targetProcessId;
             UInt32 targetThreadId = GetWindowThreadProcessId(targetWindow, out targetProcessId);
@@ -281,7 +315,7 @@ namespace PasswordAssistant.Input
                 throw new InvalidOperationException("The active target window could not be identified.");
 
             if (targetProcessId == GetCurrentProcessId())
-                throw new InvalidOperationException("The PasswordAssistant terminal is still active. Switch to the target application before typing.");
+                throw new PasswordFocusException("The PasswordAssistant terminal is still active. Switch to the target application before typing.");
 
             IntPtr keyboardLayout = GetKeyboardLayout(targetThreadId);
 
@@ -295,7 +329,7 @@ namespace PasswordAssistant.Input
 
             try
             {
-                passwordPointer = Marshal.SecureStringToGlobalAllocUnicode(password);
+                passwordPointer = Marshal.SecureStringToBSTR(password);
                 Int32 maximumInputCount = checked(password.Length * 8);
                 passwordInputs = new NativeInput[maximumInputCount];
 
@@ -311,17 +345,21 @@ namespace PasswordAssistant.Input
                 }
 
                 if (GetForegroundWindow() != targetWindow)
-                    throw new InvalidOperationException("The target window changed before password input. Operation cancelled.");
+                    throw new PasswordFocusException("The target window changed before password input. Operation cancelled.");
 
+                if (readTab != null) CheckTab(expectedTab, readTab(targetWindow));
+                EnsureModifierKeysAreReleased();
+                if (GetForegroundWindow() != targetWindow)
+                    throw new PasswordFocusException("The target window changed before password input.");
                 SendOrThrow(passwordInputs, passwordInputCount);
 
-                if (GetForegroundWindow() != targetWindow)
-                    throw new InvalidOperationException("The target window changed during password input.");
+                if (GetForegroundWindow() != targetWindow || (readTab != null && readTab(targetWindow) != expectedTab))
+                    throw new PasswordFocusException("The target window or tab changed during password input. Some or all of the password may already have been typed.");
             }
             finally
             {
                 if (passwordPointer != IntPtr.Zero)
-                    Marshal.ZeroFreeGlobalAllocUnicode(passwordPointer);
+                    Marshal.ZeroFreeBSTR(passwordPointer);
 
                 if (passwordInputs != null)
                     Array.Clear(passwordInputs, 0, passwordInputs.Length);
@@ -358,24 +396,78 @@ function Get-PAActiveWindow {
     $window
 }
 
+function Initialize-PAWindowsTerminalTabProvider {
+    if ('PasswordAssistant.Input.WindowsTerminalTabs' -as [type]) { return }
+    $desktop = foreach ($name in 'WindowsBase', 'UIAutomationTypes', 'UIAutomationClient') {
+        [Reflection.Assembly]::Load($name).Location
+    }
+    $references = @(Get-ChildItem (Join-Path $PSHOME 'ref/*.dll') | Where-Object BaseName -ne 'WindowsBase' | Select-Object -ExpandProperty FullName)
+    Add-Type -Path (Join-Path $PSScriptRoot 'WindowsTerminalTabs.cs') -ReferencedAssemblies ($references + $desktop) -ErrorAction Stop
+}
+
+function Get-PATerminalTabReader {
+    [CmdletBinding()]
+    param([IntPtr] $Window)
+    if (-not $IsWindows) { return }
+    try {
+        Initialize-PAWindowsTerminalTabProvider
+        $consoleReader = [PasswordAssistant.Input.WindowsTerminalTabs]::BindConsole($Window)
+        if ($null -ne $consoleReader) { return $consoleReader }
+        # Prove the selected tab belongs to our output stream, even if the user
+        # switches tabs while activating shortcuts. Remove the transient marker.
+        $marker = [guid]::NewGuid().ToString('N')
+        try {
+            [Console]::Write("`e[?1049h`e[2J`e[H$marker")
+            foreach ($attempt in 1..4) {
+                $reader = [PasswordAssistant.Input.WindowsTerminalTabs]::Bind($Window, $marker)
+                if ($null -ne $reader) { return $reader }
+                Start-Sleep -Milliseconds 50
+            }
+        }
+        finally { [Console]::Write("`e[?1049l") }
+    }
+    catch { Write-Verbose 'Windows Terminal tab identification is unavailable.' }
+    throw [PasswordAssistant.Input.PasswordFocusException]::new('Could not verify the assistant terminal. Keep its tab focused and try again.')
+}
+
 function Send-PAPassword {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [System.Security.SecureString] $Password,
 
-        [IntPtr] $TerminalWindow = [IntPtr]::Zero
+        [IntPtr] $TerminalWindow = [IntPtr]::Zero,
+
+        [IntPtr] $ExpectedWindow,
+
+        [Func[IntPtr,string]] $TabReader,
+
+        [string] $ExpectedTab
     )
 
+    $hasExpectedWindow = $PSBoundParameters.ContainsKey('ExpectedWindow')
+    if ($hasExpectedWindow -and $ExpectedWindow -eq [IntPtr]::Zero) {
+        throw [PasswordAssistant.Input.PasswordFocusException]::new('No active target window was identified when the shortcut was received.')
+    }
+
     $targetWindow = [IntPtr]::Zero
-    if ($TerminalWindow -ne [IntPtr]::Zero) {
+    if ($TerminalWindow -ne [IntPtr]::Zero -or $hasExpectedWindow) {
         $targetWindow = Get-PAActiveWindow
-        if ($targetWindow -eq $TerminalWindow) {
-            throw 'The PasswordAssistant terminal is still active. Switch to the target application before typing.'
+        if ($targetWindow -eq $TerminalWindow -and $null -eq $TabReader) {
+            throw [PasswordAssistant.Input.PasswordFocusException]::new('The PasswordAssistant terminal is still active. Try again and switch to the intended password field.')
+        }
+        if ($hasExpectedWindow -and $targetWindow -ne $ExpectedWindow) {
+            throw [PasswordAssistant.Input.PasswordFocusException]::new('The target window changed after the shortcut was received. Password input cancelled.')
         }
     }
 
-    [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow)
+    if ($null -ne $TabReader) {
+        $current = $TabReader.Invoke($targetWindow)
+        if (-not $hasExpectedWindow) { $ExpectedTab = $current }
+        [PasswordAssistant.Input.KeyboardAutomation]::CheckTab($ExpectedTab, $current)
+        [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow, $TabReader, $ExpectedTab)
+    }
+    else { [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow) }
 }
 
-Export-ModuleMember -Function 'Get-PAActiveWindow', 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'
+Export-ModuleMember -Function 'Get-PAActiveWindow', 'Get-PATerminalTabReader', 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'

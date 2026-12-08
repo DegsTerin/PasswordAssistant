@@ -183,23 +183,42 @@ Describe 'Global shortcut definitions' {
         }
     }
 
+    It 'drops a shortcut that was reassigned in another session' {
+        InModuleScope TerminalMenu {
+            $record = [pscustomobject]@{ Id = [guid]::NewGuid(); Name = 'Test'; Shortcut = 'Ctrl+Alt+Shift+F11'; TargetName = 'PasswordAssistant:test' }
+            Mock Get-PACredential { [pscustomobject]@{ Id = $record.Id; Shortcut = ''; TargetName = $record.TargetName } }
+            Mock Wait-PAHotkeyKeysReleased {}
+            Mock Test-PAHotkeyStop { $false }
+            Mock Open-PACredentialWriteLock { [IO.MemoryStream]::new() }
+            Mock Get-PAStoredCredential {}
+            Mock Send-PAPassword {}
+            Invoke-PACredentialHotkey -CredentialRecord $record -TerminalWindow ([IntPtr]42) -ExpectedWindow ([IntPtr]101)
+            Should -Invoke Get-PAStoredCredential -Times 0 -Exactly
+            Should -Invoke Send-PAPassword -Times 0 -Exactly
+        }
+    }
+
     It 'sends the matching stored password immediately without a countdown' {
         InModuleScope TerminalMenu {
             $password = [System.Security.SecureString]::new()
             $password.AppendChar('x')
             $password.MakeReadOnly()
-            $stored = [pscustomobject]@{
+            $syntheticVaultResult = [pscustomobject]@{
                 Password = $password
                 UserName = 'synthetic-user'
             }
             $credential = [pscustomobject]@{
+                Id = [guid]::NewGuid()
                 Name = 'Synthetic test credential'
                 TargetName = 'PasswordAssistant:synthetic-hotkey-test'
                 Shortcut = 'Ctrl+Alt+Shift+F11'
             }
             $script:hotkeyInputOrder = [System.Collections.Generic.List[string]]::new()
 
-            Mock Get-PAStoredCredential { $stored }
+            Mock Get-PACredential { $credential }
+            Mock Test-PAHotkeyStop { $false }
+            Mock Open-PACredentialWriteLock { [IO.MemoryStream]::new() }
+            Mock Get-PAStoredCredential { $syntheticVaultResult }
             Mock Wait-PAHotkeyKeysReleased {
                 param($PrimaryVirtualKey)
                 [void]$script:hotkeyInputOrder.Add("wait:$PrimaryVirtualKey")
@@ -210,13 +229,13 @@ Describe 'Global shortcut definitions' {
             }
 
             try {
-                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow ([IntPtr]42)
+                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow ([IntPtr]42) -ExpectedWindow ([IntPtr]101)
 
                 Should -Invoke Wait-PAHotkeyKeysReleased -Times 1 -Exactly -ParameterFilter {
                     $PrimaryVirtualKey -eq 122
                 }
                 Should -Invoke Start-Sleep -Times 0 -Exactly
-                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 }
+                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 -and $ExpectedWindow -eq [IntPtr]101 }
                 ($script:hotkeyInputOrder -join ',') | Should -Be 'wait:122,send'
             }
             finally {
@@ -389,9 +408,52 @@ Describe 'Credential recovery and manual input' {
         }
     }
 
+    It 'displays the specific focus warning without reporting success' -ForEach @(
+        @{ Reason = 'The PasswordAssistant terminal is still active. Try again and switch to the intended password field.' }
+        @{ Reason = 'The target window changed during password input. Some or all of the password may already have been typed.' }
+    ) {
+        InModuleScope TerminalMenu -Parameters @{ Reason = $Reason } {
+            param($Reason)
+            Mock Get-PAStoredCredential { [pscustomobject]@{ Password = [System.Security.SecureString]::new() } }
+            Mock Get-PATerminalTabReader {}
+            Mock Get-PAActiveWindow { [IntPtr]42 }
+            Mock Read-Host {}
+            Mock Start-Sleep {}
+            Mock Write-Host {}
+            Mock Send-PAPassword { throw [PasswordAssistant.Input.PasswordFocusException]::new($Reason) }
+
+            Send-PACredentialFromMenu
+
+            Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter {
+                $Object -eq $Reason -and $ForegroundColor -eq 'Yellow'
+            }
+            Should -Invoke Write-Host -Times 0 -Exactly -ParameterFilter { $ForegroundColor -eq 'Green' }
+        }
+    }
+
+    It 'binds the destination before a slow vault read can change the foreground' {
+        InModuleScope TerminalMenu {
+            $script:fixtureWindow = [IntPtr]42
+            Mock Get-PAActiveWindow { $script:fixtureWindow }
+            Mock Get-PATerminalTabReader {}
+            Mock Read-Host {}
+            Mock Start-Sleep { $script:fixtureWindow = [IntPtr]100 }
+            Mock Get-PAStoredCredential {
+                $script:fixtureWindow = [IntPtr]101
+                [pscustomobject]@{ Password = [Security.SecureString]::new() }
+            }
+            Mock Send-PAPassword {}
+            Send-PACredentialFromMenu
+            Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter {
+                $TerminalWindow -eq [IntPtr]42 -and $ExpectedWindow -eq [IntPtr]100
+            }
+        }
+    }
+
     It 'passes the terminal window captured before the countdown to the input guard' {
         InModuleScope TerminalMenu {
             Mock Get-PAStoredCredential { [pscustomobject]@{ Password = [System.Security.SecureString]::new() } }
+            Mock Get-PATerminalTabReader {}
             Mock Get-PAActiveWindow { [IntPtr]42 }
             Mock Read-Host {}
             Mock Start-Sleep {}
@@ -399,6 +461,30 @@ Describe 'Credential recovery and manual input' {
             Send-PACredentialFromMenu
             Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 3 }
             Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 }
+        }
+    }
+}
+
+Describe 'Literal search and empty selection' {
+    It 'returns safely when delete is selected on an empty index' {
+        InModuleScope TerminalMenu {
+            Mock Get-PACredential {}
+            Mock Remove-PACredential {}
+            Remove-PACredentialFromMenu
+            Should -Invoke Remove-PACredential -Times 0 -Exactly
+        }
+    }
+    It 'acts on the ID from a literal filtered match' {
+        InModuleScope TerminalMenu {
+            $wanted = [pscustomobject]@{ Id = [guid]::NewGuid(); Name = '[a]'; Category = '' }
+            Mock Read-PAText { '[' }
+            Mock Get-PACredential { $wanted; [pscustomobject]@{ Id = [guid]::NewGuid(); Name = 'a'; Category = '' } }
+            Mock Select-PACredentialFromMenu { $Records[0] }
+            Mock Read-Host { 'e' }
+            Mock Update-PACredentialFromMenu {}
+            Search-PACredentialFromMenu
+            Should -Invoke Select-PACredentialFromMenu -Times 1 -ParameterFilter { $Records.Count -eq 1 }
+            Should -Invoke Update-PACredentialFromMenu -Times 1 -ParameterFilter { $Selected.Id -eq $wanted.Id }
         }
     }
 }

@@ -10,7 +10,7 @@ PasswordAssistant provides a terminal-based interface for managing credentials a
 
 ## Project status
 
-The project is under active development. Current implementations include credential storage, terminal-based credential management, numbered credential selection, password input, and global shortcut mode. Windows runtime validation remains outstanding.
+The project is under active development. Current implementations include credential storage, terminal-based credential management, numbered credential selection, password input, and global shortcut mode. Windows CI exercises the native credential and shortcut integrations. Desktop focus and physical keyboard layouts also require interactive qualification.
 
 ## Requirements
 
@@ -55,9 +55,9 @@ The installer clones the `main` branch into:
 
 It then configures the `pwa` command in the current user's PowerShell profile. It does not install PowerShell or Git. It does not change the machine-wide PATH, change the execution policy permanently, or require administrator privileges.
 
-If the installation directory already contains this repository, the installer updates the existing clean `main` branch with a fast-forward-only pull before configuring the command. It checks the remote, branch, and working-tree status first. If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
+If the installation directory already contains this repository, the installer updates the existing clean `main` branch with a verified fast-forward to the fetched commit before configuring the command. It checks the remote, branch, and working-tree status first. If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
-After the update, close the current application and open a new PowerShell 7 terminal before running `pwa`. This loads the updated application modules.
+After an update, select **0. Exit** and run `pwa` again in the same terminal. Each invocation starts a fresh PowerShell process in that terminal. When first installing this launcher, upgrading from the older launcher or changing the installation folder, run `. $PROFILE` once at the PowerShell prompt to load the new command.
 
 If the destination directory exists but is not a Git repository, the installer stops. It does not overwrite that directory.
 
@@ -82,9 +82,8 @@ Use `Setup-PasswordAssistant.cmd` if you have already cloned this repository and
 1. Open the repository folder in File Explorer.
 2. Double-click `Setup-PasswordAssistant.cmd`.
 3. Wait for the profile configuration to finish.
-4. Close the current PowerShell 7 terminal.
-5. Open a new PowerShell 7 terminal.
-6. Run:
+4. Run `. $PROFILE` in the current PowerShell terminal.
+5. Run:
 
 ```powershell
 pwa
@@ -98,11 +97,11 @@ The setup applies only to the current user. It does not install the application,
 
 If PasswordAssistant is already running, select **9. Install PasswordAssistant** from the terminal menu. The application explains what the installer will do and asks for confirmation before it starts.
 
-The installer checks for PowerShell 7.4 or later and Git. It clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not exist. If the destination already contains this repository, it checks the remote, branch, and working-tree status, then updates the clean `main` branch with a fast-forward-only pull.
+The installer checks for PowerShell 7.4 or later and Git. It clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not exist. If the destination already contains this repository, it checks the remote, branch, and working-tree status, then updates the clean `main` branch with a verified fast-forward to the fetched commit.
 
 If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
-Administrator privileges are not required. The installer does not install PowerShell or Git. After it completes, open a new PowerShell 7 terminal and run `pwa`.
+Administrator privileges are not required. The installer preserves local commits ahead of or divergent from the published main. When setup succeeds, the installer displays the installed folder and Git commit. Exit the application and run `pwa` again.
 
 ### Launch method summary
 
@@ -125,11 +124,15 @@ pwsh -NoProfile -File ./src/PasswordAssistant.ps1
 
 Credential lists display a sequential number and the full credential ID. Use the number when prompted to select a credential. Press `Escape` to cancel. After each menu action, press Enter to repeat that action or Escape to return to the main menu. The credential ID remains available for diagnostics and internal operations.
 
+Option **5** searches names and categories literally, including brackets and punctuation. Select a filtered result by its displayed number, then choose to type its password or edit that record. When editing, Enter keeps the current field and `/clear` removes an optional value.
+
+Option **10. Diagnostics and index recovery** shows the running folder, commit, shell version and index health. It shows the recovery preview and offers undo when replacing a valid index. Type TEST to check a destination with sample text or VAULT to compare entry counts. Vault passwords are managed separately. See the [installation, recovery and removal guide](docs/INSTALLATION.md).
+
 ## Global shortcuts
 
-Select **Configure a global shortcut**, choose a credential, and press the desired key combination when prompted. Use **Ctrl+Alt+Shift** with exactly one primary key. Prefer **F1 through F12**, then **A through Z**, then **0 through 9**. All three modifiers are required. Do not type the shortcut name. Press Backspace during capture to remove the current shortcut, or Escape to cancel. A combination can be assigned to only one credential.
+Select **Configure a global shortcut**, choose a credential, and press the desired key combination when prompted. Use **Ctrl+Alt+Shift** with exactly one primary key. Prefer **F1 through F11**, then **A through Z**, then **0 through 9**. All three modifiers are required. Do not type the shortcut name. Press Backspace during capture to remove the current shortcut, or Escape to cancel. A combination can be assigned to only one credential.
 
-Select **Activate global shortcuts** to enter shortcut-listening mode. Focus the intended password field in another window, then press and release the configured combination to start password input. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
+Select **Activate global shortcuts** to enter shortcut-listening mode. In Windows Terminal, keep the assistant tab focused until shortcuts are active, then switch to another tab (for example, Ubuntu/WSL), focus its password prompt and press and release the combination. A separate application window also works. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
 
 See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, recommended combinations, keyboard layout requirements, and input limitations. No combination is guaranteed to be unused by every application or operating system.
 

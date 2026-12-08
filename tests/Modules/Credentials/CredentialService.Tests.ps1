@@ -13,7 +13,7 @@ Describe 'Credential lifecycle service' {
         $originalLocalAppData = $env:LOCALAPPDATA
         $env:LOCALAPPDATA = Join-Path $TestDrive ('service-test-' + [guid]::NewGuid().ToString('N'))
         $initialPassword = ConvertTo-SecureString 'Synthetic-Initial-Password' -AsPlainText -Force
-        $replacementPassword = ConvertTo-SecureString 'Synthetic-Replacement-Password' -AsPlainText -Force
+        $replacementPassword = ConvertTo-SecureString 'Synthetic-Updated-Password' -AsPlainText -Force
         $created = $null
 
         try {
@@ -33,7 +33,8 @@ Describe 'Credential lifecycle service' {
 
             $storedUpdated = Get-PAStoredCredential -TargetName $created.TargetName
             $storedUpdated.UserName | Should -Be 'synthetic-user'
-            $storedUpdated.Password.Length | Should -Be $replacementPassword.Length
+            $matchesReplacement = [Net.NetworkCredential]::new('', $storedUpdated.Password).Password -ceq 'Synthetic-Updated-Password'
+            $matchesReplacement | Should -BeTrue
             $storedUpdated.Password.Dispose()
 
             Set-PACredential -Id ([guid]$created.Id) -Name 'Updated service account' -Category 'Updated' -UserName 'updated-synthetic-user' -Confirm:$false | Out-Null
@@ -133,6 +134,92 @@ Describe 'Credential edits and recovery' {
             Mock Get-PAStoredCredential { [pscustomobject]@{ Password = $replacement.Copy() } }
             { Restore-PACredential -Id $entry.Id -Password $replacement } | Should -Throw '*already exists*'
             Should -Invoke Set-PAStoredCredential -Times 0 -Exactly
+        }
+    }
+
+    It 'refuses stale deletions before reading the vault' {
+        InModuleScope CredentialService {
+            $null = Set-PACredential -Id $entry.Id -Name 'Renamed'
+            Mock Get-PAStoredCredential { throw 'Unexpected vault read' }
+            { Remove-PACredential -Id $entry.Id -ExpectedRevision $entry.Revision -Confirm:$false } | Should -Throw '*changed*'
+            Should -Invoke Get-PAStoredCredential -Times 0
+            (Get-PACredentialRecord).Name | Should -Be 'Renamed'
+        }
+    }
+
+    It 'reports an unsuccessful cleanup after an index creation error' {
+        InModuleScope CredentialService {
+            Mock Add-PACredentialRecord { throw 'Fixture write failure' }
+            Mock Remove-PAStoredCredential { $false }
+            { New-PACredential -Name 'New' -Password $replacement } | Should -Throw '*vault cleanup was not confirmed*'
+        }
+    }
+
+    It 'compensates a vault deletion when the index cannot be written' {
+        InModuleScope CredentialService {
+            Mock Get-PAStoredCredential { [pscustomobject]@{ UserName = 'previous'; Password = $replacement.Copy() } }
+            Mock Remove-PAStoredCredential { $true }
+            Mock Remove-PACredentialRecord { throw 'Synthetic write error' }
+            { Remove-PACredential -Id $entry.Id -Confirm:$false } | Should -Throw '*Synthetic write error*'
+            Should -Invoke Set-PAStoredCredential -Times 1 -Exactly -ParameterFilter { $UserName -eq 'previous' -and $TargetName -eq $entry.TargetName }
+            (Get-PACredentialRecord).Id | Should -Be $entry.Id
+        }
+    }
+
+    It 'does not overwrite an edit made after the form was opened' {
+        InModuleScope CredentialService {
+            $revision = $entry.Revision
+            Set-PACredential -Id $entry.Id -Name 'Other session' | Out-Null
+            { Set-PACredential -Id $entry.Id -Name 'Stale' -ExpectedRevision $revision } | Should -Throw '*another session*'
+            (Get-PACredentialRecord).Name | Should -Be 'Other session'
+        }
+    }
+
+    It 'keeps the synthetic password out of metadata, backup and service output' {
+        InModuleScope CredentialService {
+            $created = New-PACredential -Name 'Safe label' -Password $replacement
+            $output = $created | Out-String
+            Mock Get-PAStoredCredential { [pscustomobject]@{ Password = $replacement.Copy(); UserName = 'test' } }
+            $output += Set-PACredential -Id $created.Id -Name 'Edited' -Password $replacement *>&1 | Out-String
+            Mock Get-PAStoredCredential { $null }
+            $output += Restore-PACredential -Id $created.Id -Password $replacement *>&1 | Out-String
+            $dir = Join-Path $env:LOCALAPPDATA 'PasswordAssistant'
+            $observed = $output + (Get-Content -LiteralPath "$dir/credentials.json" -Raw) + (Get-Content -LiteralPath "$dir/credentials.json.bak" -Raw)
+            $observed.Contains('Synthetic-replacement') | Should -BeFalse
+        }
+    }
+
+    It 'checks the password size before a vault write' {
+        InModuleScope CredentialService {
+            $secret = [Security.SecureString]::new()
+            try {
+                { New-PACredential -Name 'Empty' -Password $secret } | Should -Throw
+                foreach ($i in 1..1280) { $secret.AppendChar('x') }
+                New-PACredential -Name 'Maximum' -Password $secret | Out-Null
+                $secret.AppendChar('x')
+                { New-PACredential -Name 'Oversize' -Password $secret } | Should -Throw
+                Should -Invoke Set-PAStoredCredential -Times 1 -Exactly
+            }
+            finally { $secret.Dispose() }
+        }
+    }
+
+    It 'deletes a record whose vault entry is already absent and is safe to repeat' {
+        InModuleScope CredentialService {
+            Mock Get-PAStoredCredential { $null }
+            Mock Remove-PAStoredCredential { $false }
+            Remove-PACredential -Id $entry.Id -Confirm:$false | Should -BeTrue
+            Remove-PACredential -Id $entry.Id -Confirm:$false | Should -BeFalse
+        }
+    }
+
+    It 'reports a failed compensation separately' {
+        InModuleScope CredentialService {
+            Mock Get-PAStoredCredential { [pscustomobject]@{ UserName = ''; Password = $replacement.Copy() } }
+            Mock Remove-PAStoredCredential { $true }
+            Mock Remove-PACredentialRecord { throw 'Synthetic metadata failure' }
+            Mock Set-PAStoredCredential { throw 'Synthetic restore failure' }
+            { Remove-PACredential -Id $entry.Id -Confirm:$false } | Should -Throw '*could not be restored*'
         }
     }
 
