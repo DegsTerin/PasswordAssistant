@@ -1,4 +1,4 @@
-Describe 'Standalone Windows installer' -Skip:(-not $IsWindows) {
+Describe 'Standalone installer' {
     BeforeAll {
         $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         function Invoke-TestGit {
@@ -8,19 +8,55 @@ Describe 'Standalone Windows installer' -Skip:(-not $IsWindows) {
             $result
         }
         function Invoke-TestInstaller([string] $File) {
-            $result = & $env:ComSpec /d /v:off /c "`"`"$File`" <nul`"" 2>&1
-            [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($result -join [Environment]::NewLine) }
+            $start = [Diagnostics.ProcessStartInfo]::new()
+            if ($IsWindows) {
+                $start.FileName = $env:ComSpec
+                $start.Arguments = '/d /v:off /s /c ""' + $File + '" <nul"'
+            }
+            else {
+                # Exercise the identical bundled worker where the CMD entry point is unavailable.
+                $worker = Join-Path $base 'test-worker.ps1'
+                $lines = [IO.File]::ReadAllLines($File)
+                $begin = [Array]::IndexOf($lines, '#requires -Version 7.4')
+                if ($begin -lt 0) { throw 'Installer worker missing.' }
+                [IO.File]::WriteAllLines($worker, $lines[$begin..($lines.Length - 1)])
+                $start.FileName = (Get-Process -Id $PID).Path
+                $start.ArgumentList.Add('-NoProfile')
+                $start.ArgumentList.Add('-File')
+                $start.ArgumentList.Add($worker)
+                $start.Environment['INSTALL_DIRECTORY'] = Join-Path $env:LOCALAPPDATA 'Programs/PasswordAssistant'
+                $start.Environment['REPOSITORY_URL'] = 'https://github.com/DegsTerin/PasswordAssistant.git'
+                $start.Environment['POWERSHELL_EXE'] = $start.FileName
+            }
+            $start.UseShellExecute = $false
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $process = [Diagnostics.Process]::Start($start)
+            try {
+                $stdout = $process.StandardOutput.ReadToEndAsync()
+                $stderr = $process.StandardError.ReadToEndAsync()
+                if (-not $process.WaitForExit(60000)) {
+                    $process.Kill($true)
+                    throw 'Installer timed out.'
+                }
+                $result = $stdout.Result + $stderr.Result
+                Write-Host $result
+                return [pscustomobject]@{ Code = $process.ExitCode; Text = $result }
+            }
+            finally { $process.Dispose() }
         }
     }
     BeforeEach {
         $oldAppData = $env:LOCALAPPDATA
         $oldConfig = $env:GIT_CONFIG_GLOBAL
+        $oldProtocols = $env:GIT_ALLOW_PROTOCOL
+        $env:GIT_ALLOW_PROTOCOL = 'file'
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString())
         $origin = New-Item -ItemType Directory -Path (Join-Path $base 'origin') -Force
         $env:LOCALAPPDATA = Join-Path $base 'Local ! data'
         $env:GIT_CONFIG_GLOBAL = Join-Path $base 'gitconfig'
         $null = Invoke-TestGit $origin.FullName @('init','-b','main')
-        $uri = ([uri]$origin.FullName).AbsoluteUri
+        $uri = [Uri]::new($origin.FullName, [UriKind]::Absolute).AbsoluteUri
         $null = Invoke-TestGit $origin.FullName @('config','--global',"url.$uri.insteadOf",'https://github.com/DegsTerin/PasswordAssistant.git')
         $null = Invoke-TestGit $origin.FullName @('config','--global','user.name','Installer Test')
         $null = Invoke-TestGit $origin.FullName @('config','--global','user.email','test@example.invalid')
@@ -36,13 +72,14 @@ Describe 'Standalone Windows installer' -Skip:(-not $IsWindows) {
     }
     AfterEach {
         $env:GIT_CONFIG_GLOBAL = $oldConfig
+        $env:GIT_ALLOW_PROTOCOL = $oldProtocols
         $env:LOCALAPPDATA = $oldAppData
     }
     It 'clones, updates a running installer, preserves local work and hides unrelated origin details' {
         $first = Invoke-TestInstaller $sourceInstaller
         $first.Code | Should -Be 0
         $first.Text | Should -Match ([regex]::Escape($installed))
-        Add-Content -LiteralPath $sourceInstaller -Value 'rem Second fixture version'
+        Add-Content -LiteralPath $sourceInstaller -Value '# Second fixture version'
         $null = Invoke-TestGit $origin.FullName @('commit','-am','Fixture version two')
         $latest = Invoke-TestGit $origin.FullName @('rev-parse','HEAD')
         (Invoke-TestInstaller $installedInstaller).Code | Should -Be 0

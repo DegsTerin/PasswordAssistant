@@ -4,10 +4,6 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "REPOSITORY_URL=https://github.com/DegsTerin/PasswordAssistant.git"
 set "INSTALL_DIRECTORY=%LOCALAPPDATA%\Programs\PasswordAssistant"
 set "POWERSHELL_EXE="
-set "CURRENT_BRANCH="
-set "REMOTE_URL="
-set "WORKTREE_STATUS="
-set "CURRENT_COMMIT="
 
 for /f "delims=" %%I in ('where.exe pwsh.exe 2^>nul') do if not defined POWERSHELL_EXE set "POWERSHELL_EXE=%%I"
 
@@ -44,57 +40,64 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if /i "%~1"=="--worker" goto worker
+rem Read the bundled worker into a temporary file before the installed copy is updated.
 set "PA_INSTALL_SOURCE=%~f0"
-rem Run a private copy because the fast-forward can replace this CMD while it runs.
 (
-    "%POWERSHELL_EXE%" -NoLogo -NoProfile -Command "$d = [IO.Directory]::CreateTempSubdirectory('PasswordAssistant-'); $f = Join-Path $d.FullName 'install.cmd'; try { [IO.File]::Copy($env:PA_INSTALL_SOURCE,$f); & $f --worker; $result = $LASTEXITCODE } finally { [IO.File]::Delete($f); $d.Delete() }; exit $result"
-    if errorlevel 1 exit /b 1
+    "%POWERSHELL_EXE%" -NoLogo -NoProfile -Command "$ErrorActionPreference = 'Stop'; $lines = [IO.File]::ReadAllLines($env:PA_INSTALL_SOURCE); $start = [Array]::IndexOf($lines,'#requires -Version 7.4'); if ($start -lt 0) { throw 'Incomplete installer.' }; $dir = [IO.Directory]::CreateTempSubdirectory('PasswordAssistant-'); $file = Join-Path $dir.FullName 'worker.ps1'; try { [IO.File]::WriteAllLines($file,$lines[$start..($lines.Length-1)]); & $file } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 } finally { [IO.File]::Delete($file); $dir.Delete() }; exit 0"
+    if errorlevel 1 (
+        echo Installation did not complete.
+        pause
+        exit /b 1
+    )
+    pause
     exit /b 0
 )
 
-:worker
-if not exist "%INSTALL_DIRECTORY%" goto clone
-if not exist "%INSTALL_DIRECTORY%\.git" goto unrelated
-git -C "%INSTALL_DIRECTORY%" config --get remote.origin.url | findstr /l /x /c:"%REPOSITORY_URL%" >nul
-if errorlevel 1 goto unrelated
-git -C "%INSTALL_DIRECTORY%" symbolic-ref --short HEAD | findstr /l /x /c:"main" >nul
-if errorlevel 1 goto localwork
-git -C "%INSTALL_DIRECTORY%" status --porcelain >nul
-if errorlevel 1 goto failed
-for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" status --porcelain') do goto localwork
-git -C "%INSTALL_DIRECTORY%" fetch origin main
-if errorlevel 1 goto failed
-git -C "%INSTALL_DIRECTORY%" merge-base --is-ancestor HEAD FETCH_HEAD
-if errorlevel 1 goto localwork
-git -C "%INSTALL_DIRECTORY%" merge --ff-only FETCH_HEAD
-if errorlevel 1 goto failed
-goto configuredestination
+#requires -Version 7.4
+$ErrorActionPreference = 'Stop'
+$destination = $env:INSTALL_DIRECTORY
+$repository = $env:REPOSITORY_URL
 
-:clone
-if not exist "%LOCALAPPDATA%\Programs" mkdir "%LOCALAPPDATA%\Programs"
-git clone --branch main --single-branch "%REPOSITORY_URL%" "%INSTALL_DIRECTORY%"
-if errorlevel 1 goto failed
+function Invoke-InstallGit {
+    param([string[]] $Arguments)
+    $output = & git @Arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Git could not complete the installation step.' }
+    $output
+}
 
-:configuredestination
-for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" rev-parse --short HEAD') do set "CURRENT_COMMIT=%%I"
-if not defined CURRENT_COMMIT goto failed
-"%POWERSHELL_EXE%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIRECTORY%\tools\Configure-PasswordAssistant.ps1" -ProjectPath "%INSTALL_DIRECTORY%"
-if errorlevel 1 goto failed
-echo Installed folder: "%INSTALL_DIRECTORY%"
-echo Installed version: %CURRENT_COMMIT%
-echo After first setup, a launcher upgrade or a folder change, run . $PROFILE once.
-echo Exit PasswordAssistant and run pwa in the same terminal.
-pause
-exit /b 0
+if (Test-Path -LiteralPath $destination) {
+    if (-not (Test-Path -LiteralPath (Join-Path $destination '.git'))) {
+        throw 'The installation folder exists and is not a PasswordAssistant clone.'
+    }
+    $prefix = @('-C', $destination)
+    $remote = Invoke-InstallGit ($prefix + @('config', '--get', 'remote.origin.url'))
+    if ($remote -ne $repository) { throw 'The installation has a different Git origin.' }
+    $branch = Invoke-InstallGit ($prefix + @('symbolic-ref', '--short', 'HEAD'))
+    $changes = Invoke-InstallGit ($prefix + @('status', '--porcelain'))
+    if ($branch -cne 'main' -or $changes) { throw 'The update requires a clean main branch.' }
+    Invoke-InstallGit ($prefix + @('fetch', 'origin', 'main'))
+    & git @prefix merge-base --is-ancestor HEAD FETCH_HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'The installation has local commits. Review them before updating.' }
+    Invoke-InstallGit ($prefix + @('merge', '--ff-only', 'FETCH_HEAD'))
+}
+else {
+    $parent = Split-Path -Parent $destination
+    $null = [IO.Directory]::CreateDirectory($parent)
+    $stage = Join-Path $parent ('.PasswordAssistant-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Invoke-InstallGit @('clone', '--branch', 'main', '--single-branch', $repository, $stage)
+        [IO.Directory]::Move($stage, $destination)
+    }
+    finally {
+        if ([IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    }
+}
+$version = Invoke-InstallGit @('-C', $destination, 'rev-parse', '--short', 'HEAD')
+$configurator = Join-Path $destination 'tools\Configure-PasswordAssistant.ps1'
+& $env:POWERSHELL_EXE -NoLogo -NoProfile -ExecutionPolicy Bypass -File $configurator -ProjectPath $destination
+if ($LASTEXITCODE -ne 0) { throw 'Profile configuration failed. Correct the error and retry.' }
 
-:unrelated
-echo The destination must be a PasswordAssistant clone with the expected GitHub origin.
-goto failed
-
-:localwork
-echo The update requires a clean main branch equal to or behind origin/main. Review local work.
-:failed
-echo Installation did not complete. Review the previous steps before retrying.
-pause
-exit /b 1
+Write-Host "Installed folder: $destination"
+Write-Host "Installed version: $version"
+Write-Host 'On first setup, launcher migration or a change of folder, reload the profile once with . $PROFILE.'
+Write-Host 'Exit PasswordAssistant and run pwa in the same terminal.'
