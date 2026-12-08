@@ -45,6 +45,18 @@ jobs:
         run: |
           & $env:PA_TEST_SHELL -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1; $PSVersionTable.PSVersion.ToString(); Invoke-Pester -Path ./tests -CI'
           exit $LASTEXITCODE
+      - name: Test two Windows Terminal tabs
+        if: matrix.shell == 'stable'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'terminal.zip'
+          Invoke-WebRequest 'https://github.com/microsoft/terminal/releases/download/v1.25.3131.0/Microsoft.WindowsTerminal_1.25.3131.0_x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '273d6f1502eca1b5bd95c43f5d4d7ec72cc503df340102f8659717e5bead3437') { throw 'Windows Terminal archive checksum mismatch.' }
+          $folder = Join-Path $env:RUNNER_TEMP 'terminal-tabs'
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          $terminal = Get-ChildItem $folder -Recurse -Filter WindowsTerminal.exe | Select-Object -First 1
+          New-Item (Join-Path $terminal.DirectoryName '.portable') -ItemType File -Force | Out-Null
+          ./tests/Interactive/Test-WindowsTerminalTabs.ps1 -TerminalExe $terminal.FullName
       - name: Analyse source and tools
         if: always()
         shell: pwsh
