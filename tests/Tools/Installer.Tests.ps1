@@ -99,6 +99,31 @@ Describe 'Standalone installer' {
         $wrong.Code | Should -Not -Be 0
         $wrong.Text | Should -Not -Match 'synthetic-remote-detail'
     }
+    It 'uses the real configurator and the same loaded pwa function before and after update' {
+        $actualSetup = Join-Path $origin.FullName 'tools/FixtureSetup.ps1'
+        Copy-Item "$repo/tools/Configure-PasswordAssistant.ps1" -Destination $actualSetup
+        Set-Content $config @(
+            'param($ProjectPath)'
+            '$PROFILE = Join-Path $env:LOCALAPPDATA fixture-profile.ps1'
+            '& "$PSScriptRoot/FixtureSetup.ps1" -ProjectPath $ProjectPath'
+        )
+        $src = New-Item -ItemType Directory -Path "$($origin.FullName)/src"
+        $entry = Join-Path $src.FullName 'PasswordAssistant.ps1'
+        Set-Content $entry "'First fixture'"
+        $null = Invoke-TestGit $origin.FullName @('add','.')
+        $null = Invoke-TestGit $origin.FullName @('commit','-m','Configure disposable profile')
+        (Invoke-TestInstaller $sourceInstaller).Code | Should -Be 0
+        $PROFILE = Join-Path $env:LOCALAPPDATA 'fixture-profile.ps1'
+        . $PROFILE
+        (pwa) | Should -BeExactly 'First fixture'
+        Set-Content $entry "'Updated fixture'"
+        $null = Invoke-TestGit $origin.FullName @('commit','-am','Change fixture entry point')
+        (Invoke-TestInstaller $installedInstaller).Code | Should -Be 0
+        (pwa) | Should -BeExactly 'Updated fixture'
+        & "$installed/tools/FixtureSetup.ps1" -ProjectPath $installed -Remove
+        [IO.File]::ReadAllText($PROFILE) | Should -Not -Match 'function pwa'
+    }
+
     It 'reports a failed setup and allows a clean retry' {
         Set-Content -LiteralPath $config -Value 'exit 9'
         $null = Invoke-TestGit $origin.FullName @('commit','-am','Simulate configuration error')

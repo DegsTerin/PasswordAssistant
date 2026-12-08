@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 
 $script:MetadataSchemaVersion = 1
+$script:issuedLocks = [Runtime.CompilerServices.ConditionalWeakTable[IO.FileStream,object]]::new()
 
 function Get-PAMetadataPath {
     [CmdletBinding()]
@@ -21,7 +22,20 @@ function Open-PACredentialWriteLock {
     $directory = Split-Path -Parent (Get-PAMetadataPath)
     $null = [System.IO.Directory]::CreateDirectory($directory)
     $path = Join-Path $directory 'credentials.lock'
-    [System.IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
+    $stream = [System.IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
+    $script:issuedLocks.Add($stream, $path)
+    return $stream
+}
+
+function Get-PAWriteLock {
+    param([IO.FileStream] $Existing, [string] $MetadataPath)
+    if ($null -eq $Existing) { return Open-PACredentialWriteLock }
+    $issuedPath = $null
+    if (-not $Existing.CanWrite -or -not $script:issuedLocks.TryGetValue($Existing, [ref]$issuedPath) -or
+        $issuedPath -ne (Join-Path (Split-Path $MetadataPath) 'credentials.lock')) {
+        throw 'Invalid credential write lock.'
+    }
+    return $Existing
 }
 
 function ConvertTo-PAHotkeyDefinition {
@@ -139,7 +153,6 @@ function Read-PAMetadataDocument {
     $ids = [System.Collections.Generic.HashSet[guid]]::new()
     $targets = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $names = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $shortcuts = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $index = 0
     foreach ($entry in $document.Credentials) {
         $index++
@@ -159,9 +172,6 @@ function Read-PAMetadataDocument {
         if ($entry['TargetName'] -isnot [string] -or $entry['TargetName'] -notmatch '\A(?i:PasswordAssistant):[^\p{C}]+\z' -or
             $entry['TargetName'].Length -gt 32767 -or -not $targets.Add($entry['TargetName'])) {
             throw [IO.InvalidDataException]::new("Invalid or duplicate storage target in record $index.")
-        }
-        if ($entry['Shortcut'] -and -not $shortcuts.Add([string]$entry.Shortcut)) {
-            throw [IO.InvalidDataException]::new("Duplicate shortcut in record $index.")
         }
         if ($entry['Category'] -isnot [string] -or $entry.Category.Length -gt 60 -or
             ($entry.Contains('Shortcut') -and $entry.Shortcut -isnot [string]) -or
@@ -250,11 +260,8 @@ function Add-PACredentialRecord {
     if (-not $PSCmdlet.ShouldProcess($Name, 'Add credential metadata')) { return }
     $path = Get-PAMetadataPath
     if ([string]::IsNullOrWhiteSpace($Name)) { throw 'A credential name is required.' }
-    if ($null -ne $WriteLock -and (-not $WriteLock.CanWrite -or $WriteLock.Name -ne (Join-Path (Split-Path $path) 'credentials.lock'))) {
-        throw 'Invalid credential write lock.'
-    }
     $ownsLock = $null -eq $WriteLock
-    if ($ownsLock) { $WriteLock = Open-PACredentialWriteLock }
+    $WriteLock = Get-PAWriteLock -Existing $WriteLock -MetadataPath $path
     try {
         $document = Read-PAMetadataDocument -Path $path
 
@@ -305,11 +312,8 @@ function Update-PACredentialRecord {
     if (-not $PSCmdlet.ShouldProcess($Name, 'Update credential metadata')) { return }
     $path = Get-PAMetadataPath
     if ([string]::IsNullOrWhiteSpace($Name)) { throw 'A credential name is required.' }
-    if ($null -ne $WriteLock -and (-not $WriteLock.CanWrite -or $WriteLock.Name -ne (Join-Path (Split-Path $path) 'credentials.lock'))) {
-        throw 'Invalid credential write lock.'
-    }
     $ownsLock = $null -eq $WriteLock
-    if ($ownsLock) { $WriteLock = Open-PACredentialWriteLock }
+    $WriteLock = Get-PAWriteLock -Existing $WriteLock -MetadataPath $path
     try {
         $document = Read-PAMetadataDocument -Path $path
         $entry = @($document.Credentials | Where-Object { $_.Id -eq $Id.ToString() }) | Select-Object -First 1
@@ -354,11 +358,8 @@ function Remove-PACredentialRecord {
 
     if (-not $PSCmdlet.ShouldProcess($Id, 'Remove credential metadata')) { return $false }
     $path = Get-PAMetadataPath
-    if ($null -ne $WriteLock -and (-not $WriteLock.CanWrite -or $WriteLock.Name -ne (Join-Path (Split-Path $path) 'credentials.lock'))) {
-        throw 'Invalid credential write lock.'
-    }
     $ownsLock = $null -eq $WriteLock
-    if ($ownsLock) { $WriteLock = Open-PACredentialWriteLock }
+    $WriteLock = Get-PAWriteLock -Existing $WriteLock -MetadataPath $path
     try {
         $document = Read-PAMetadataDocument -Path $path
         $remaining = @($document.Credentials | Where-Object { $_.Id -ne $Id.ToString() })
@@ -434,10 +435,12 @@ function Get-PAMetadataStatus {
     $path = Get-PAMetadataPath
     foreach ($candidate in @($path, "$path.bak")) {
         $state = 'Missing'
+        $modified = $null
         $hash = 'missing'
         $count = 0
         $bindingIssue = ''
         if ([IO.File]::Exists($candidate)) {
+            $modified = [IO.File]::GetLastWriteTimeUtc($candidate)
             $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256 -ErrorAction Stop).Hash
             try {
                 $document = Read-PAMetadataDocument -Path $candidate
@@ -455,8 +458,35 @@ function Get-PAMetadataStatus {
             }
             catch { $state = 'Invalid' }
         }
-        [pscustomobject]@{ Path = $candidate; State = $state; Count = $count; Hash = $hash; ShortcutIssue = $bindingIssue }
+        [pscustomobject]@{ Path = $candidate; State = $state; Count = $count; ModifiedUtc = $modified; Hash = $hash; ShortcutIssue = $bindingIssue }
     }
+}
+
+function Get-PAMetadataRecoveryPreview {
+    [CmdletBinding()]
+    param()
+    $lock = Open-PACredentialWriteLock
+    try {
+        $status = @(Get-PAMetadataStatus)
+        $changes = $null
+        if ($status[0].State -eq 'Valid' -and $status[1].State -eq 'Valid') {
+            $current = @{}
+            foreach ($entry in (Read-PAMetadataDocument $status[0].Path).Credentials) { $current[$entry.Id] = $entry }
+            $added = 0
+            $updated = 0
+            foreach ($previous in (Read-PAMetadataDocument $status[1].Path).Credentials) {
+                $entry = $current[$previous.Id]
+                if ($null -eq $entry) { $added++; continue }
+                foreach ($key in 'Name','Category','TargetName','Shortcut') {
+                    if ([string]$entry[$key] -cne [string]$previous[$key]) { $updated++; break }
+                }
+                $current.Remove($previous.Id)
+            }
+            $changes = [pscustomobject]@{ Added = $added; Updated = $updated; Removed = $current.Count }
+        }
+        [pscustomobject]@{ Files = $status; Changes = $changes }
+    }
+    finally { $lock.Dispose() }
 }
 
 function Restore-PAMetadataBackup {
@@ -491,6 +521,7 @@ function Restore-PAMetadataBackup {
 
 Export-ModuleMember -Function @(
     'ConvertTo-PAHotkeyDefinition'
+    'Get-PAMetadataRecoveryPreview'
     'Get-PAMetadataStatus'
     'Restore-PAMetadataBackup'
     'Open-PACredentialWriteLock'

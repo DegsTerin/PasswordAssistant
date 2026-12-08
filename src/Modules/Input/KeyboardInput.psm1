@@ -81,9 +81,6 @@ namespace PasswordAssistant.Input
         [DllImport("kernel32.dll")]
         private static extern UInt32 GetCurrentProcessId();
 
-        [DllImport("kernel32.dll")]
-        public static extern IntPtr GetConsoleWindow();
-
         [DllImport("user32.dll", SetLastError = true)]
         private static extern UInt32 GetWindowThreadProcessId(IntPtr window, out UInt32 processId);
 
@@ -412,9 +409,10 @@ function Get-PATerminalTabReader {
     [CmdletBinding()]
     param([IntPtr] $Window)
     if (-not $IsWindows) { return }
-    if ($Window -ne [IntPtr]::Zero -and [PasswordAssistant.Input.KeyboardAutomation]::GetConsoleWindow() -eq $Window) { return }
     try {
         Initialize-PAWindowsTerminalTabProvider
+        $consoleReader = [PasswordAssistant.Input.WindowsTerminalTabs]::BindConsole($Window)
+        if ($null -ne $consoleReader) { return $consoleReader }
         # Prove the selected tab belongs to our output stream, even if the user
         # switches tabs while activating shortcuts. Remove the transient marker.
         $marker = [guid]::NewGuid().ToString('N')

@@ -99,3 +99,5 @@ If a combination is already registered by Windows or another application, regist
 Activations queued for more than a second expire. The application checks for Escape between activations and after key release. It revalidates the saved assignment before reading the password. Reactivate shortcuts after changing an assignment in another session.
 
 Control characters cannot be entered through keyboard automation. If Windows accepts only part of a sequence, check and clear the destination field before retrying. Use the interactive qualification steps in the [testing guide](../tests/README.md) for each keyboard layout.
+
+Windows reserves F12 for debugging. Reassign any saved F12 shortcut with option 7. Option 10 identifies bindings that require attention.

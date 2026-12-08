@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 $nativeSource = @'
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security;
 
@@ -58,6 +59,37 @@ namespace PasswordAssistant.Native
 
         [DllImport("Advapi32.dll", SetLastError = false)]
         private static extern void CredFree(IntPtr buffer);
+
+        [DllImport("Advapi32.dll", EntryPoint = "CredEnumerateW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CredEnumerate(string filter, UInt32 flags, out UInt32 count, out IntPtr entries);
+
+        public static (int Missing, int Unindexed) CompareIndex(string[] targets)
+        {
+            var missing = new HashSet<string>(targets, StringComparer.OrdinalIgnoreCase);
+            int unindexed = 0;
+            if (!CredEnumerate("PasswordAssistant:*", 0, out uint count, out IntPtr entries))
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error == ErrorNotFound) return (missing.Count, 0);
+                throw new Win32Exception(error, "Windows Credential Manager could not check the application entries.");
+            }
+            try
+            {
+                // Read only the type and target name. Do not materialise credential blobs.
+                int typeOffset = Marshal.OffsetOf<NativeCredential>(nameof(NativeCredential.Type)).ToInt32();
+                int nameOffset = Marshal.OffsetOf<NativeCredential>(nameof(NativeCredential.TargetName)).ToInt32();
+                for (int i = 0; i < count; i++)
+                {
+                    var entry = Marshal.ReadIntPtr(entries, checked(i * IntPtr.Size));
+                    if (Marshal.ReadInt32(entry, typeOffset) != GenericCredential) continue;
+                    string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(entry, nameOffset));
+                    if (!missing.Remove(name)) unindexed++;
+                }
+                return (missing.Count, unindexed);
+            }
+            finally { CredFree(entries); }
+        }
 
         private static void ValidateTargetName(string targetName)
         {

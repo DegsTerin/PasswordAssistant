@@ -113,6 +113,45 @@ Describe 'Credential metadata repository' {
         finally { $lock.Dispose() }
     }
 
+    It 'preserves both changes after a competing process retries' {
+        $entry = Add-PACredentialRecord -Name 'First' -TargetName 'PasswordAssistant:first'
+        $lock = Open-PACredentialWriteLock
+        $ready = Join-Path $TestDrive 'contended'
+        $retry = Join-Path $TestDrive 'retry'
+        $job = Start-Job -ArgumentList $modulePath,$env:LOCALAPPDATA,$ready,$retry -ScriptBlock {
+            param($path,$data,$ready,$retry)
+            $ErrorActionPreference = 'Stop'
+            $env:LOCALAPPDATA = $data
+            Import-Module $path
+            try {
+                $null = Add-PACredentialRecord -Name 'Second' -TargetName 'PasswordAssistant:second'
+                throw 'The competing process acquired the lock.'
+            }
+            catch [IO.IOException] { [IO.File]::WriteAllText($ready, 'busy') }
+            $deadline = [datetime]::UtcNow.AddSeconds(20)
+            while (-not [IO.File]::Exists($retry)) {
+                if ([datetime]::UtcNow -gt $deadline) { throw 'Retry timed out.' }
+                Start-Sleep -Milliseconds 50
+            }
+            Add-PACredentialRecord -Name 'Second' -TargetName 'PasswordAssistant:second'
+        }
+        try {
+            $deadline = [datetime]::UtcNow.AddSeconds(20)
+            while (-not [IO.File]::Exists($ready)) {
+                if ($job.State -ne 'Running' -or [datetime]::UtcNow -gt $deadline) { throw 'The second writer did not report contention.' }
+                Start-Sleep -Milliseconds 50
+            }
+            $null = Update-PACredentialRecord -WriteLock $lock -Id $entry.Id -Name 'Edited first'
+            $lock.Dispose()
+            [IO.File]::WriteAllText($retry, 'retry')
+            $null = Wait-Job $job -Timeout 20
+            $job.State | Should -Be 'Completed'
+            (Receive-Job $job -ErrorAction Stop).Name | Should -Be 'Second'
+            (Get-PACredentialRecord).Name | Should -Be @('Edited first','Second')
+        }
+        finally { $lock.Dispose(); Remove-Job $job -Force }
+    }
+
     It 'preserves ISO strings and rejects an array document without changing it' {
         $date = '2026-01-02T03:04:05Z'
         $entry = Add-PACredentialRecord -Name $date -Category $date -TargetName 'PasswordAssistant:date'
@@ -139,6 +178,7 @@ Describe 'Credential metadata repository' {
         $preview = @(Get-PAMetadataStatus)
         (Update-PACredentialRecord -Id $entry.Id -Name 'After').Revision | Should -Be $change.Revision
         (Get-PAMetadataStatus)[1].Hash | Should -Be $preview[1].Hash
+        (Get-PAMetadataRecoveryPreview).Changes.Updated | Should -Be 1
         Restore-PAMetadataBackup -ExpectedCurrentHash $preview[0].Hash -ExpectedBackupHash $preview[1].Hash -Confirm:$false
         (Get-PACredentialRecord).Name | Should -Be 'Before'
         { Restore-PAMetadataBackup -ExpectedCurrentHash $preview[0].Hash -ExpectedBackupHash $preview[1].Hash -Confirm:$false } | Should -Throw '*changed*'

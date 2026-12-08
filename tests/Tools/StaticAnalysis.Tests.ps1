@@ -7,6 +7,7 @@ Describe 'Static analysis result' {
     It 'returns the combined result for <WarningFolder>' -ForEach @(
         @{ WarningFolder = 'src'; Code = 1 }
         @{ WarningFolder = 'tools'; Code = 1 }
+        @{ WarningFolder = 'worker'; Code = 1 }
         @{ WarningFolder = 'neither'; Code = 0 }
     ) {
         $root = Join-Path $TestDrive $WarningFolder
@@ -15,6 +16,8 @@ Describe 'Static analysis result' {
             $sample = if ($dir -eq $WarningFolder) { 'function Get-Demo { $unusedVariable = 1 }' } else { 'Get-Date' }
             Set-Content -LiteralPath "$root/$dir/demo.ps1" -Value $sample
         }
+        $worker = if ($WarningFolder -eq 'worker') { 'function Get-Demo { $unusedVariable = 1 }' } else { 'Get-Date' }
+        Set-Content "$root/Install-PasswordAssistant.cmd" @('@echo off','#requires -Version 7.4',$worker)
         Copy-Item -LiteralPath $settings -Destination $root
         & $pwsh -NoProfile -File $runner -Root $root | Out-Null
         $LASTEXITCODE | Should -Be $Code

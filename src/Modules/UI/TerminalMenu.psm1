@@ -747,19 +747,48 @@ function Show-PAInstallationStatus {
     $root = (Get-Item $PSScriptRoot).Parent.Parent.Parent.FullName
     Write-Host "PowerShell $($PSVersionTable.PSVersion)"
     Write-Host "Application folder: $root"
+    Write-Host "Option 9 installs main in: $(Join-Path $env:LOCALAPPDATA 'Programs/PasswordAssistant')"
+    if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $root '.git'))) {
+        $branch = git -C $root branch --show-current 2>$null
+        if ($branch) { Write-Host "Branch: $branch" }
+        $changes = git -C $root status --porcelain 2>$null
+        if ($LASTEXITCODE -eq 0) { Write-Host "Local changes: $([bool]$changes)" }
+    }
     Write-Host "Session commit: $script:PALoadedRevision"
     $version = Get-PAWorkingRevision
     Write-Host "Commit on disk: $version"
     if ($script:PALoadedRevision -ne $version) { Write-Host 'Exit and run pwa again to load the updated files.' }
-    $lock = Open-PACredentialWriteLock
-    try { $status = @(Get-PAMetadataStatus) }
-    finally { $lock.Dispose() }
-    $status | Select-Object Path, State, Count, ShortcutIssue | Format-Table -AutoSize | Out-Host
-    if ($status[1].State -eq 'Valid') {
-        $answer = Read-Host 'Restore the previous index? This replaces metadata and shortcut assignments. A valid current index becomes the backup for undo. Type RESTORE to confirm'
-        if ($answer -ceq 'RESTORE') {
+    $preview = Get-PAMetadataRecoveryPreview
+    $status = $preview.Files
+    $status | Select-Object Path, State, Count, ModifiedUtc, ShortcutIssue | Format-List | Out-Host
+    if ($null -ne $preview.Changes) {
+        Write-Host 'Restoring this backup would change these record counts:'
+        $preview.Changes | Format-List | Out-Host
+    }
+    $choices = 'Type TEST to send the sample TabTest42, VAULT to check entry counts'
+    if ($status[1].State -eq 'Valid') { $choices += ', or RESTORE to replace the current index with the backup' }
+    $answer = Read-Host "$choices. Press Enter to return"
+    switch -CaseSensitive ($answer) {
+        'VAULT' { Get-PAVaultStatus | Format-List | Out-Host }
+        'TEST' {
+            $origin = Get-PAActiveWindow
+            $reader = Get-PATerminalTabReader -Window $origin
+            Write-Host 'Switch to an empty test field within three seconds.'
+            Start-Sleep -Seconds 3
+            $target = Get-PAActiveWindow
+            $pane = if ($null -ne $reader) { $reader.Invoke($target) }
+            $sample = [Security.SecureString]::new()
+            try {
+                foreach ($ch in 'TabTest42'.ToCharArray()) { $sample.AppendChar($ch) }
+                Send-PAPassword -Password $sample -TerminalWindow $origin -ExpectedWindow $target -ExpectedTab $pane -TabReader $reader
+                Write-Host 'Sample sent. Check that the field contains TabTest42.'
+            }
+            finally { $sample.Dispose() }
+        }
+        'RESTORE' {
+            if ($status[1].State -ne 'Valid') { Write-Host 'No validated index backup is available.'; return }
             Restore-PAMetadataBackup -ExpectedCurrentHash $status[0].Hash -ExpectedBackupHash $status[1].Hash -Confirm:$false
-            Write-Host 'Metadata index restored. Passwords are stored separately in Windows Credential Manager.'
+            Write-Host 'Index restored. A previously valid current index is now the backup. Passwords remain in Windows Credential Manager.'
         }
     }
 }

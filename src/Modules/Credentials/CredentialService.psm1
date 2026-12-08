@@ -221,7 +221,20 @@ function Remove-PACredential {
     }
 }
 
+function Get-PAVaultStatus {
+    [CmdletBinding()]
+    param()
+    $lock = Open-PACredentialWriteLock
+    try {
+        [string[]]$targets = @(Get-PACredentialRecord | ForEach-Object TargetName)
+        $result = [PasswordAssistant.Native.CredentialManager]::CompareIndex($targets)
+        [pscustomobject]@{ MissingVaultEntries = $result.Item1; UnindexedVaultEntries = $result.Item2 }
+    }
+    finally { $lock.Dispose() }
+}
+
 Export-ModuleMember -Function @(
+    'Get-PAVaultStatus'
     'Get-PACredential'
     'New-PACredential'
     'Set-PACredential'

@@ -1,6 +1,6 @@
 # Testing
 
-CI runs Pester 5.7.1 and PSScriptAnalyzer 1.24.0 on Windows with PowerShell 7.4 and the hosted stable version. Each job publishes its NUnit report. Use isolated test data and synthetic credentials. The standalone installer tests use a temporary Git origin and a fixture configurator. Profile configuration is tested separately against temporary profiles.
+CI runs Pester 5.7.1 and PSScriptAnalyzer 1.24.0 on Windows with PowerShell 7.4 and the hosted stable version. Each job publishes its NUnit report. Use isolated test data and synthetic credentials. The standalone installer tests use a temporary Git origin and a fixture configurator. A second installer fixture invokes the real configurator against a disposable profile and reuses the loaded pwa function after updating. The Windows desktop test exercises Ctrl+Alt+Shift+L in both the original and a second Terminal window, including a tab change before sending.
 
 ## Interactive Windows qualification
 

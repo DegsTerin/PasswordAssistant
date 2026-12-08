@@ -141,3 +141,10 @@ To uninstall, exit the application and run the following from the installed fold
 This removes the managed function from the profile. Open a new shell to apply removal. After inspecting the folder for your own files, remove the application folder through File Explorer. Keep the separate local application data folder and Windows Credential Manager entries. Use option 4 before uninstalling only for individual credentials you explicitly wish to delete.
 
 For a release, tag the exact commit that passed both CI jobs and interactive desktop qualification. Publish the tag with release notes listing the commit, migration steps and supported layouts. Existing installations track main; a fixed-version installation can use a separate checkout of a published tag. To return to a previous version, select its tag in a separate checkout, check schema compatibility, then run its setup launcher. Preserve the current installation and metadata during verification.
+
+
+Option 10 identifies the session commit, the on-disk commit, branch, local changes and the option 9 destination. During recovery it shows record counts. An intervening write invalidates the preview. Restoring over a valid index saves it as the backup so the next restore can undo the operation. Restoring over an unreadable index keeps the validated backup.
+
+The standalone installer runs a temporary PowerShell script. If organisational policy blocks that script, consult the policy administrator about an approved installation method.
+
+In option 10, TEST sends the sample TabTest42 using the normal focus protection. Use an empty test field. VAULT compares the index with the application's generic Credential Manager entries and displays the counts of missing and unindexed entries. Both checks leave stored credentials unchanged.

@@ -77,14 +77,33 @@ namespace PasswordAssistant.Input
                 foreach (AutomationElement tab in root.FindAll(TreeScope.Descendants, TabItem))
                     if (string.Join(".", tab.GetRuntimeId()) == origin)
                     {
-                        var destination = AutomationElement.FromHandle(candidate);
-                        if (destination.Current.ClassName == "CASCADIA_HOSTING_WINDOW_CLASS")
-                            return Snapshot(candidate, null, null, out _);
-                        return GetForegroundWindow() == candidate ? "external-window" : null;
+                        return ExternalTarget(candidate);
                     }
             }
             catch (Exception) { }
             return null;
+        }
+
+        private static string ExternalTarget(IntPtr candidate)
+        {
+            if (candidate == IntPtr.Zero || GetForegroundWindow() != candidate) return null;
+            try
+            {
+                var destination = AutomationElement.FromHandle(candidate);
+                if (destination.Current.ClassName == "CASCADIA_HOSTING_WINDOW_CLASS")
+                    return Snapshot(candidate, null, null, out _);
+                return GetForegroundWindow() == candidate ? "external-window" : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetConsoleWindow();
+
+        public static Func<IntPtr, string> BindConsole(IntPtr window)
+        {
+            if (window == IntPtr.Zero || GetConsoleWindow() != window || GetForegroundWindow() != window) return null;
+            return candidate => candidate == window ? null : ExternalTarget(candidate);
         }
 
         public static Func<IntPtr, string> Bind(IntPtr window, string marker)

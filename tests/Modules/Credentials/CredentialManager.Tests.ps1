@@ -33,6 +33,15 @@ Describe 'PasswordAssistant Credential Manager integration' -Skip:(-not $IsWindo
         finally { $result.Password.Dispose() }
     }
 
+    It 'compares application targets without returning secrets or account names' {
+        Set-PAStoredCredential -TargetName $testTarget -UserName 'synthetic-user' -Password $testPassword
+        $missing = 'PasswordAssistant:Tests.Missing.' + [guid]::NewGuid().ToString('N')
+        $present = [PasswordAssistant.Native.CredentialManager]::CompareIndex(@($testTarget,$missing))
+        $present.Item1 | Should -Be 1
+        $excluded = [PasswordAssistant.Native.CredentialManager]::CompareIndex(@($missing))
+        $excluded.Item2 | Should -Be ($present.Item2 + 1)
+    }
+
     It 'returns null when a credential does not exist' {
         $missingTarget = 'PasswordAssistant:Tests.Missing.' + [guid]::NewGuid().ToString('N')
 
