@@ -33,7 +33,7 @@ if ($Role -eq 'Controller') {
         }
         Wait-FixtureFile 'Target.passed'
         Wait-FixtureFile 'Assistant.passed'
-        Write-Host 'Two live Windows Terminal tabs passed origin blocking and exact synthetic input.'
+        Write-Host 'Two live Windows Terminal tabs passed origin blocking, global hotkey capture and exact synthetic input.'
     }
     finally {
         if (Test-Path -LiteralPath "$State/Target.passed") { Remove-Item -LiteralPath $State -Recurse -Force }
@@ -48,17 +48,40 @@ try {
         $reader = Get-PATerminalTabReader -Window $window
         if ($null -eq $reader) { throw 'The interactive fixture could not identify the assistant tab.' }
         if ($reader.Invoke($window)) { throw 'The assistant tab was accepted as a target.' }
-        [IO.File]::WriteAllText("$State/Assistant.ready", 'ready')
-        Wait-FixtureFile 'Target.ready'
-        $tab = $reader.Invoke($window)
-        if (-not $tab) { throw 'The sibling tab did not expose a focused terminal pane.' }
-        $password = ConvertTo-SecureString $sample -AsPlainText -Force
-        try { Send-PAPassword -Password $password -TerminalWindow $window -ExpectedWindow $window -TabReader $reader -ExpectedTab $tab }
-        finally { $password.Dispose() }
+        Import-Module "$PSScriptRoot/../../src/Modules/Hotkeys/GlobalHotkeyListener.psm1"
+        # F23 exercises the real WM_HOTKEY queue without borrowing a user's shortcut.
+        $listener = Start-PAGlobalHotkeyListener -Ids @(1) -Modifiers @(0) -VirtualKeys @(0x86) -TabReader $reader -Confirm:$false
+        try {
+            [IO.File]::WriteAllText("$State/Assistant.ready", 'ready')
+            Wait-FixtureFile 'Target.ready'
+            if (-not $reader.Invoke($window)) { throw 'The sibling tab did not expose a focused terminal pane.' }
+            [IO.File]::WriteAllText("$State/Target.verified", 'verified')
+            $deadline = [datetime]::UtcNow.AddSeconds(10)
+            $id = 0
+            $capturedWindow = [IntPtr]::Zero
+            $tab = ''
+            while (-not $listener.TryDequeue([ref]$id, [ref]$capturedWindow, [ref]$tab)) {
+                if ([datetime]::UtcNow -gt $deadline) { throw 'The listener did not receive the test shortcut.' }
+                Start-Sleep -Milliseconds 10
+            }
+            if ($id -ne 1 -or $capturedWindow -ne $window -or -not $tab) { throw 'The shortcut did not capture the target tab.' }
+            Wait-PAHotkeyKeysReleased -PrimaryVirtualKey 0x86
+            $password = ConvertTo-SecureString $sample -AsPlainText -Force
+            try { Send-PAPassword -Password $password -TerminalWindow $window -ExpectedWindow $capturedWindow -TabReader $reader -ExpectedTab $tab }
+            finally { $password.Dispose() }
+        }
+        finally { $listener.Dispose() }
         [IO.File]::WriteAllText("$State/Assistant.passed", 'passed')
     }
     else {
+        Add-Type -Name TestShortcut -Namespace TabFixture -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
+'@
         [IO.File]::WriteAllText("$State/Target.ready", 'ready')
+        Wait-FixtureFile 'Target.verified'
+        [TabFixture.TestShortcut]::keybd_event(0x86, 0, 0, [UIntPtr]::Zero)
+        [TabFixture.TestShortcut]::keybd_event(0x86, 0, 2, [UIntPtr]::Zero)
         $received = ''
         $deadline = [datetime]::UtcNow.AddSeconds(20)
         while ($received.Length -lt $sample.Length -and [datetime]::UtcNow -lt $deadline) {

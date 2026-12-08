@@ -65,11 +65,27 @@ namespace PasswordAssistant.Input
             catch (Exception) { return null; }
         }
 
+        private static string ReadTarget(IntPtr host, string origin, IntPtr candidate)
+        {
+            if (candidate == host) return Snapshot(host, origin, null, out _);
+            if (candidate == IntPtr.Zero || GetForegroundWindow() != candidate) return null;
+            // If the assistant tab was moved, its new window must never be treated
+            // as an unrelated application. Require the original tab to still exist.
+            try
+            {
+                var root = AutomationElement.FromHandle(host);
+                foreach (AutomationElement tab in root.FindAll(TreeScope.Descendants, TabItem))
+                    if (string.Join(".", tab.GetRuntimeId()) == origin) return "external-window";
+            }
+            catch (Exception) { }
+            return null;
+        }
+
         public static Func<IntPtr, string> Bind(IntPtr window, string marker)
         {
             if (string.IsNullOrEmpty(marker)) return null;
             if (Snapshot(window, null, marker, out var origin) == null) return null;
-            return candidate => candidate == window ? Snapshot(window, origin, null, out _) : null;
+            return candidate => ReadTarget(window, origin, candidate);
         }
     }
 }

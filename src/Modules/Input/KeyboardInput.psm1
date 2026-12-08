@@ -456,7 +456,7 @@ function Send-PAPassword {
         }
     }
 
-    if ($targetWindow -ne [IntPtr]::Zero -and $targetWindow -eq $TerminalWindow) {
+    if ($null -ne $TabReader) {
         $current = $TabReader.Invoke($targetWindow)
         if (-not $hasExpectedWindow) { $ExpectedTab = $current }
         [PasswordAssistant.Input.KeyboardAutomation]::CheckTab($ExpectedTab, $current)
