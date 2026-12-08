@@ -11,7 +11,7 @@ Describe 'Standalone installer' {
             $start = [Diagnostics.ProcessStartInfo]::new()
             if ($IsWindows) {
                 $start.FileName = $env:ComSpec
-                $start.Arguments = '/d /v:off /s /c ""' + $File + '" <nul"'
+                $start.Arguments = '/d /v:off /s /c ""' + $File + '""'
             }
             else {
                 # Exercise the identical bundled worker where the CMD entry point is unavailable.
@@ -29,10 +29,12 @@ Describe 'Standalone installer' {
                 $start.Environment['POWERSHELL_EXE'] = $start.FileName
             }
             $start.UseShellExecute = $false
+            $start.RedirectStandardInput = $true
             $start.RedirectStandardOutput = $true
             $start.RedirectStandardError = $true
             $process = [Diagnostics.Process]::Start($start)
             try {
+                $process.StandardInput.Close()
                 $stdout = $process.StandardOutput.ReadToEndAsync()
                 $stderr = $process.StandardError.ReadToEndAsync()
                 if (-not $process.WaitForExit(60000)) {
