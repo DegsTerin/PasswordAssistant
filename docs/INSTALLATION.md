@@ -41,7 +41,7 @@ The installer works in the current user context. It does not require administrat
 
 If the target directory already contains this repository, the installer updates the existing clean `main` branch with a fast-forward-only pull. It verifies the repository remote and branch before updating. If the working tree contains local changes, the installer stops without overwriting them. If the directory exists but is not a Git repository, the installer also stops. It does not delete or recreate the installation directory.
 
-The installer then configures the `pwa` command. Open a new PowerShell 7 terminal after the update so that the new application files are loaded.
+The installer then configures the `pwa` command. Each invocation starts the application in a fresh PowerShell process in the same terminal. For first setup, migration from the old launcher or a change of folder, run `. $PROFILE` once to load the updated function.
 
 ## Option 4: Install from the application menu
 
@@ -57,7 +57,7 @@ Before starting, the application explains the process and asks for confirmation.
 
 The menu runs the installer from the current repository. It does not depend on the terminal's current directory. Administrator privileges are not required.
 
-After the installer completes, open a new PowerShell 7 terminal and run:
+The installer displays the installed folder and Git commit after successful setup. Exit the application with **0** and run the following in the same terminal:
 
 ```powershell
 pwa
@@ -73,7 +73,7 @@ To add a short `pwa` command to the current user's PowerShell 7 profile:
 2. Make sure PowerShell 7.4 or later is installed.
 3. Double-click `Setup-PasswordAssistant.cmd` in the repository directory.
 4. Review the success message.
-5. Close the current PowerShell 7 terminal and open a new one.
+5. Run `. $PROFILE` in the current PowerShell 7 terminal.
 6. Run `pwa`.
 
 The setup launcher calls `tools/Configure-PasswordAssistant.ps1`. The configuration script:

@@ -210,13 +210,13 @@ Describe 'Global shortcut definitions' {
             }
 
             try {
-                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow ([IntPtr]42)
+                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow ([IntPtr]42) -ExpectedWindow ([IntPtr]101)
 
                 Should -Invoke Wait-PAHotkeyKeysReleased -Times 1 -Exactly -ParameterFilter {
                     $PrimaryVirtualKey -eq 122
                 }
                 Should -Invoke Start-Sleep -Times 0 -Exactly
-                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 }
+                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 -and $ExpectedWindow -eq [IntPtr]101 }
                 ($script:hotkeyInputOrder -join ',') | Should -Be 'wait:122,send'
             }
             finally {
@@ -386,6 +386,28 @@ Describe 'Credential recovery and manual input' {
             Send-PACredentialFromMenu
             Should -Invoke Get-PAStoredCredential -Times 0 -Exactly
             Should -Invoke Send-PAPassword -Times 0 -Exactly
+        }
+    }
+
+    It 'displays the specific focus warning without reporting success' -ForEach @(
+        @{ Reason = 'The PasswordAssistant terminal is still active. Try again and switch to the intended password field.' }
+        @{ Reason = 'The target window changed during password input. Some or all of the password may already have been typed.' }
+    ) {
+        InModuleScope TerminalMenu -Parameters @{ Reason = $Reason } {
+            param($Reason)
+            Mock Get-PAStoredCredential { [pscustomobject]@{ Password = [System.Security.SecureString]::new() } }
+            Mock Get-PAActiveWindow { [IntPtr]42 }
+            Mock Read-Host {}
+            Mock Start-Sleep {}
+            Mock Write-Host {}
+            Mock Send-PAPassword { throw [PasswordAssistant.Input.PasswordFocusException]::new($Reason) }
+
+            Send-PACredentialFromMenu
+
+            Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter {
+                $Object -eq $Reason -and $ForegroundColor -eq 'Yellow'
+            }
+            Should -Invoke Write-Host -Times 0 -Exactly -ParameterFilter { $ForegroundColor -eq 'Green' }
         }
     }
 

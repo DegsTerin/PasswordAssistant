@@ -57,7 +57,7 @@ It then configures the `pwa` command in the current user's PowerShell profile. I
 
 If the installation directory already contains this repository, the installer updates the existing clean `main` branch with a fast-forward-only pull before configuring the command. It checks the remote, branch, and working-tree status first. If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
-After the update, close the current application and open a new PowerShell 7 terminal before running `pwa`. This loads the updated application modules.
+After an update, select **0. Exit** and run `pwa` again in the same terminal. Each invocation starts a fresh PowerShell process in that terminal. When first installing this launcher, upgrading from the older launcher or changing the installation folder, run `. $PROFILE` once at the PowerShell prompt to load the new command.
 
 If the destination directory exists but is not a Git repository, the installer stops. It does not overwrite that directory.
 
@@ -82,9 +82,8 @@ Use `Setup-PasswordAssistant.cmd` if you have already cloned this repository and
 1. Open the repository folder in File Explorer.
 2. Double-click `Setup-PasswordAssistant.cmd`.
 3. Wait for the profile configuration to finish.
-4. Close the current PowerShell 7 terminal.
-5. Open a new PowerShell 7 terminal.
-6. Run:
+4. Run `. $PROFILE` in the current PowerShell terminal.
+5. Run:
 
 ```powershell
 pwa
@@ -102,7 +101,7 @@ The installer checks for PowerShell 7.4 or later and Git. It clones the `main` b
 
 If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
-Administrator privileges are not required. The installer does not install PowerShell or Git. After it completes, open a new PowerShell 7 terminal and run `pwa`.
+Administrator privileges are not required. The installer does not install PowerShell or Git. When setup succeeds, the installer displays the installed folder and Git commit. Exit the application and run `pwa` again.
 
 ### Launch method summary
 

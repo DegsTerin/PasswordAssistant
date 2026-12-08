@@ -16,6 +16,6 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
-echo Setup completed. Open a new PowerShell 7 terminal and run: pa
+echo Setup completed. In your PowerShell terminal, run . $PROFILE and then pwa.
 pause
 endlocal

@@ -366,11 +366,14 @@ function Send-PACredentialFromMenu {
     try {
         $null = Read-Host 'Press Enter here, then switch to the intended password field within three seconds'
         if ((Get-PAActiveWindow) -ne $terminalWindow) {
-            throw 'The active window changed before the countdown started.'
+            throw [PasswordAssistant.Input.PasswordFocusException]::new('The active window changed before the countdown started. Try again and press Enter in the terminal.')
         }
         Start-Sleep -Seconds 3
         Send-PAPassword -Password $stored.Password -TerminalWindow $terminalWindow
         Write-Host 'Password input completed.' -ForegroundColor Green
+    }
+    catch [PasswordAssistant.Input.PasswordFocusException] {
+        Write-Host $_.Exception.GetBaseException().Message -ForegroundColor Yellow
     }
     catch {
         Write-Host 'Password input was cancelled or could not be completed. Check the active window and Windows security restrictions.' -ForegroundColor Red
@@ -590,7 +593,10 @@ function Invoke-PACredentialHotkey {
         [psobject] $CredentialRecord,
 
         [Parameter(Mandatory)]
-        [IntPtr] $TerminalWindow
+        [IntPtr] $TerminalWindow,
+
+        [Parameter(Mandatory)]
+        [IntPtr] $ExpectedWindow
     )
 
     $stored = Get-PAStoredCredential -TargetName $CredentialRecord.TargetName
@@ -603,7 +609,7 @@ function Invoke-PACredentialHotkey {
     try {
         $hotkeyDefinition = ConvertTo-PAHotkeyDefinition -Shortcut $CredentialRecord.Shortcut
         Wait-PAHotkeyKeysReleased -PrimaryVirtualKey $hotkeyDefinition.VirtualKey
-        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow
+        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }
     catch {
@@ -659,9 +665,10 @@ function Start-PAGlobalHotkeyMode {
         while ($true) {
             $hotkeyId = 0
 
-            while ($listener.TryDequeue([ref]$hotkeyId)) {
+            $targetWindow = [IntPtr]::Zero
+            while ($listener.TryDequeue([ref]$hotkeyId, [ref]$targetWindow)) {
                 $credential = $credentialLookup[$hotkeyId]
-                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow
+                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow -ExpectedWindow $targetWindow
             }
 
             if ([Console]::KeyAvailable) {
@@ -697,15 +704,14 @@ function Install-PAPasswordAssistant {
     Write-Host '  1. Checks for PowerShell 7.4 or later and Git.'
     Write-Host '  2. Clones or updates the main branch in:'
     Write-Host '     %LOCALAPPDATA%\Programs\PasswordAssistant'
-    Write-Host '  3. Configures the pa command in your PowerShell 7 profile.'
+    Write-Host '  3. Configures the pwa command in your PowerShell 7 profile.'
     Write-Host ''
     Write-Host 'If that directory already contains this Git repository, it is updated from the latest main branch.'
     Write-Host 'Local changes are never overwritten. The update stops if the repository is not clean.'
     Write-Host 'Credentials remain stored in the current Windows user credential store.'
     Write-Host ''
     Write-Host 'After installation:'
-    Write-Host '  1. Open a new PowerShell 7 terminal.'
-    Write-Host '  2. Run: pa'
+    Write-Host '  Exit with 0 and run pwa again. The installer shows the installed folder and version.'
     Write-Host ''
     Write-Host 'Requirements: PowerShell 7.4 or later and Git for Windows.'
     Write-Host 'Administrator privileges are not required.'

@@ -36,10 +36,11 @@ try {
     }
 
     $escapedApplicationPath = $applicationPath.Replace("'", "''")
+    $shellName = if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' }
     $profileBlock = @"
 $startMarker
 function pwa {
-    & '$escapedApplicationPath' @args
+    & (Join-Path `$PSHOME '$shellName') -NoLogo -NoProfile -File '$escapedApplicationPath' @args
 }
 $endMarker
 "@
@@ -52,7 +53,7 @@ $endMarker
         )
     }
     else {
-        $updatedProfile = $existingProfile.TrimEnd()
+        $updatedProfile = ([string]$existingProfile).TrimEnd()
         if (-not [string]::IsNullOrWhiteSpace($updatedProfile)) {
             $updatedProfile += [Environment]::NewLine + [Environment]::NewLine
         }
@@ -66,7 +67,7 @@ $endMarker
     Write-Host "Project: $resolvedProjectPath"
     Write-Host "Profile: $profilePath"
     Write-Host ''
-    Write-Host 'Open a new PowerShell 7 terminal and run: pwa' -ForegroundColor Cyan
+    Write-Host 'On first setup, launcher migration or a change of folder, run . $PROFILE once in your PowerShell terminal.' -ForegroundColor Cyan
     Write-Host 'You can also run PasswordAssistant.cmd from the project folder.'
 }
 catch {

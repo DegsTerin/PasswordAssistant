@@ -122,8 +122,7 @@ if exist "%INSTALL_DIRECTORY%" (
 for /f "delims=" %%I in ('git -C "%INSTALL_DIRECTORY%" rev-parse --short HEAD 2^>nul') do set "CURRENT_COMMIT=%%I"
 
 echo.
-echo Installed version: %CURRENT_COMMIT%
-echo Configuring the pa command...
+echo Configuring the pwa command...
 "%POWERSHELL_EXE%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIRECTORY%\tools\Configure-PasswordAssistant.ps1" -ProjectPath "%INSTALL_DIRECTORY%"
 if errorlevel 1 (
     echo.
@@ -134,7 +133,9 @@ if errorlevel 1 (
 
 echo.
 echo Installation and command configuration completed.
-echo Open a new PowerShell 7 terminal and run: pa
+echo Installed folder: "%INSTALL_DIRECTORY%"
+echo Installed version: %CURRENT_COMMIT%
+echo Exit PasswordAssistant and run pwa in the same terminal.
 echo Application launcher: "%INSTALL_DIRECTORY%\PasswordAssistant.cmd"
 pause
 endlocal

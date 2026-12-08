@@ -48,3 +48,32 @@ Describe 'Hosted terminal protection' {
         }
     }
 }
+
+Describe 'Window captured by a global shortcut' {
+    It 'cancels before native input when a different window is active after key release' {
+        InModuleScope KeyboardInput {
+            Mock Get-PAActiveWindow { [IntPtr]102 }
+            $password = [System.Security.SecureString]::new()
+            try {
+                # Empty input would raise a different error if it reached TypePassword.
+                { Send-PAPassword -Password $password -TerminalWindow ([IntPtr]42) -ExpectedWindow ([IntPtr]101) } |
+                    Should -Throw '*window changed after the shortcut*'
+                Should -Invoke Get-PAActiveWindow -Times 1 -Exactly
+            }
+            finally {
+                $password.Dispose()
+            }
+        }
+    }
+
+    It 'refuses an activation without a foreground window' {
+        $password = [System.Security.SecureString]::new()
+        try {
+            { Send-PAPassword -Password $password -ExpectedWindow ([IntPtr]::Zero) } |
+                Should -Throw '*No active target window*'
+        }
+        finally {
+            $password.Dispose()
+        }
+    }
+}

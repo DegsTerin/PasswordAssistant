@@ -26,6 +26,7 @@ namespace PasswordAssistant.Hotkeys
         public IntPtr LParam;
         public UInt32 Time;
         public NativePoint Point;
+        public UInt32 Private;
     }
 
     public sealed class GlobalHotkeyListener : IDisposable
@@ -50,13 +51,16 @@ namespace PasswordAssistant.Hotkeys
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool PostThreadMessage(UInt32 threadId, UInt32 message, UIntPtr wParam, IntPtr lParam);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
         [DllImport("kernel32.dll")]
         private static extern UInt32 GetCurrentThreadId();
 
         private readonly Int32[] _ids;
         private readonly UInt32[] _modifiers;
         private readonly UInt32[] _keys;
-        private readonly ConcurrentQueue<Int32> _events = new ConcurrentQueue<Int32>();
+        private readonly ConcurrentQueue<(Int32 Id, IntPtr Window)> _events = new ConcurrentQueue<(Int32 Id, IntPtr Window)>();
         private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
         private readonly Thread _thread;
         private UInt32 _threadId;
@@ -128,7 +132,7 @@ namespace PasswordAssistant.Hotkeys
                 while ((result = GetMessage(out message, IntPtr.Zero, 0, 0)) > 0)
                 {
                     if (message.Message == HotkeyMessage)
-                        _events.Enqueue(unchecked((Int32)message.WParam.ToUInt32()));
+                        _events.Enqueue((unchecked((Int32)message.WParam.ToUInt32()), GetForegroundWindow()));
                 }
 
                 if (result == -1)
@@ -143,7 +147,15 @@ namespace PasswordAssistant.Hotkeys
 
         public bool TryDequeue(out Int32 id)
         {
-            return _events.TryDequeue(out id);
+            return TryDequeue(out id, out _);
+        }
+
+        public bool TryDequeue(out Int32 id, out IntPtr window)
+        {
+            bool available = _events.TryDequeue(out var activation);
+            id = activation.Id;
+            window = activation.Window;
+            return available;
         }
 
         public void Dispose()

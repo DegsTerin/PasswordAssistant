@@ -11,6 +11,12 @@ using System.Threading;
 
 namespace PasswordAssistant.Input
 {
+    // Only fixed, non-secret messages from the focus checks are displayed by the menu.
+    public sealed class PasswordFocusException : InvalidOperationException
+    {
+        public PasswordFocusException(string message) : base(message) {}
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct KeyboardInput
     {
@@ -272,7 +278,7 @@ namespace PasswordAssistant.Input
                 throw new InvalidOperationException("There is no active target window.");
 
             if (expectedWindow != IntPtr.Zero && targetWindow != expectedWindow)
-                throw new InvalidOperationException("The target window changed before password input.");
+                throw new PasswordFocusException("The target window changed before password input.");
 
             UInt32 targetProcessId;
             UInt32 targetThreadId = GetWindowThreadProcessId(targetWindow, out targetProcessId);
@@ -281,7 +287,7 @@ namespace PasswordAssistant.Input
                 throw new InvalidOperationException("The active target window could not be identified.");
 
             if (targetProcessId == GetCurrentProcessId())
-                throw new InvalidOperationException("The PasswordAssistant terminal is still active. Switch to the target application before typing.");
+                throw new PasswordFocusException("The PasswordAssistant terminal is still active. Switch to the target application before typing.");
 
             IntPtr keyboardLayout = GetKeyboardLayout(targetThreadId);
 
@@ -311,12 +317,12 @@ namespace PasswordAssistant.Input
                 }
 
                 if (GetForegroundWindow() != targetWindow)
-                    throw new InvalidOperationException("The target window changed before password input. Operation cancelled.");
+                    throw new PasswordFocusException("The target window changed before password input. Operation cancelled.");
 
                 SendOrThrow(passwordInputs, passwordInputCount);
 
                 if (GetForegroundWindow() != targetWindow)
-                    throw new InvalidOperationException("The target window changed during password input.");
+                    throw new PasswordFocusException("The target window changed during password input. Some or all of the password may already have been typed.");
             }
             finally
             {
@@ -364,14 +370,24 @@ function Send-PAPassword {
         [Parameter(Mandatory)]
         [System.Security.SecureString] $Password,
 
-        [IntPtr] $TerminalWindow = [IntPtr]::Zero
+        [IntPtr] $TerminalWindow = [IntPtr]::Zero,
+
+        [IntPtr] $ExpectedWindow
     )
 
+    $hasExpectedWindow = $PSBoundParameters.ContainsKey('ExpectedWindow')
+    if ($hasExpectedWindow -and $ExpectedWindow -eq [IntPtr]::Zero) {
+        throw [PasswordAssistant.Input.PasswordFocusException]::new('No active target window was identified when the shortcut was received.')
+    }
+
     $targetWindow = [IntPtr]::Zero
-    if ($TerminalWindow -ne [IntPtr]::Zero) {
+    if ($TerminalWindow -ne [IntPtr]::Zero -or $hasExpectedWindow) {
         $targetWindow = Get-PAActiveWindow
         if ($targetWindow -eq $TerminalWindow) {
-            throw 'The PasswordAssistant terminal is still active. Switch to the target application before typing.'
+            throw [PasswordAssistant.Input.PasswordFocusException]::new('The PasswordAssistant terminal is still active. Try again and switch to the intended password field.')
+        }
+        if ($hasExpectedWindow -and $targetWindow -ne $ExpectedWindow) {
+            throw [PasswordAssistant.Input.PasswordFocusException]::new('The target window changed after the shortcut was received. Password input cancelled.')
         }
     }
 
