@@ -214,29 +214,34 @@ function Update-PACredentialFromMenu {
     $id = [guid]$selected.Id
     $storedCredential = Get-PAStoredCredential -TargetName $selected.TargetName
 
-    if ($null -eq $storedCredential) {
-        Write-Host 'The stored password is missing. The credential cannot be edited safely.' -ForegroundColor Red
-        return
+    $recover = $null -eq $storedCredential
+    if ($recover) {
+        $answer = Read-Host "The stored password for '$($selected.Name)' is missing. Set a replacement? (y/N)"
+        if ($answer -notmatch '^(y|yes)$') {
+            return
+        }
+        $userName = Read-PAText -Prompt 'User name (optional)' -MaximumLength 256
+        $changePassword = $true
     }
-
-    try {
-        $currentUserName = $storedCredential.UserName
+    else {
+        try {
+            $currentUserName = $storedCredential.UserName
+        }
+        finally {
+            $storedCredential.Password.Dispose()
+        }
+        $name = Read-PAText -Prompt 'New name' -DefaultValue $selected.Name -MaximumLength 80
+        $category = Read-PAText -Prompt 'New category' -DefaultValue $selected.Category -MaximumLength 60
+        $userName = Read-PAText -Prompt 'New user name' -DefaultValue $currentUserName -MaximumLength 256
+        $changePassword = (Read-Host 'Change password as well? (y/N)') -match '^(y|yes)$'
     }
-    finally {
-        $storedCredential.Password.Dispose()
-    }
-
-    $name = Read-PAText -Prompt 'New name' -DefaultValue $selected.Name -MaximumLength 80
-    $category = Read-PAText -Prompt 'New category' -DefaultValue $selected.Category -MaximumLength 60
-    $userName = Read-PAText -Prompt 'New user name' -DefaultValue $currentUserName -MaximumLength 256
-    $changePassword = Read-Host 'Change password as well? (y/N)'
 
     if (-not $PSCmdlet.ShouldProcess($selected.Name, 'Update credential')) {
         return
     }
 
     try {
-        if ($changePassword -match '^(y|yes)$') {
+        if ($changePassword) {
             $password = Read-Host 'New password' -AsSecureString
             try {
                 if ($password.Length -eq 0) {
@@ -244,7 +249,12 @@ function Update-PACredentialFromMenu {
                     return
                 }
 
-                Set-PACredential -Id $id -Name $name -Category $category -UserName $userName -Password $password -Confirm:$false
+                if ($recover) {
+                    Restore-PACredential -Id $id -UserName $userName -Password $password -Confirm:$false
+                }
+                else {
+                    Set-PACredential -Id $id -Name $name -Category $category -UserName $userName -Password $password -Confirm:$false
+                }
             }
             finally {
                 $password.Dispose()
@@ -255,6 +265,9 @@ function Update-PACredentialFromMenu {
         }
 
         Write-Host 'Credential updated successfully.' -ForegroundColor Green
+    }
+    catch [System.InvalidOperationException] {
+        Write-Host 'The update failed. Verify the stored credential before using it again.' -ForegroundColor Red
     }
     catch {
         Write-Host 'The credential could not be updated.' -ForegroundColor Red
@@ -336,20 +349,27 @@ function Send-PACredentialFromMenu {
         return
     }
 
+    try {
+        $terminalWindow = Get-PAActiveWindow
+    }
+    catch {
+        Write-Host 'The active terminal window could not be identified. Password input cancelled.' -ForegroundColor Red
+        return
+    }
+
     $stored = Get-PAStoredCredential -TargetName $selected.TargetName
     if ($null -eq $stored) {
         Write-Host 'The stored password is missing. Re-enter the password by editing this credential.' -ForegroundColor Red
         return
     }
 
-    Write-Host ''
-    Write-Host 'Switch to the application password field now.' -ForegroundColor Yellow
-    Write-Host 'The password will be typed after the three-second countdown.'
-    $null = Read-Host 'Press Enter when you are ready'
-    Start-Sleep -Seconds 3
-
     try {
-        Send-PAPassword -Password $stored.Password
+        $null = Read-Host 'Press Enter here, then switch to the intended password field within three seconds'
+        if ((Get-PAActiveWindow) -ne $terminalWindow) {
+            throw 'The active window changed before the countdown started.'
+        }
+        Start-Sleep -Seconds 3
+        Send-PAPassword -Password $stored.Password -TerminalWindow $terminalWindow
         Write-Host 'Password input completed.' -ForegroundColor Green
     }
     catch {
@@ -567,7 +587,10 @@ function Invoke-PACredentialHotkey {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [psobject] $CredentialRecord
+        [psobject] $CredentialRecord,
+
+        [Parameter(Mandatory)]
+        [IntPtr] $TerminalWindow
     )
 
     $stored = Get-PAStoredCredential -TargetName $CredentialRecord.TargetName
@@ -580,7 +603,7 @@ function Invoke-PACredentialHotkey {
     try {
         $hotkeyDefinition = ConvertTo-PAHotkeyDefinition -Shortcut $CredentialRecord.Shortcut
         Wait-PAHotkeyKeysReleased -PrimaryVirtualKey $hotkeyDefinition.VirtualKey
-        Send-PAPassword -Password $stored.Password
+        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }
     catch {
@@ -612,6 +635,7 @@ function Start-PAGlobalHotkeyMode {
     $nextId = 1
 
     try {
+        $terminalWindow = Get-PAActiveWindow
         foreach ($credential in $credentials) {
             $definition = ConvertTo-PAHotkeyDefinition -Shortcut $credential.Shortcut
             $ids.Add($nextId)
@@ -637,7 +661,7 @@ function Start-PAGlobalHotkeyMode {
 
             while ($listener.TryDequeue([ref]$hotkeyId)) {
                 $credential = $credentialLookup[$hotkeyId]
-                Invoke-PACredentialHotkey -CredentialRecord $credential
+                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow
             }
 
             if ([Console]::KeyAvailable) {

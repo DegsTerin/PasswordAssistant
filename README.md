@@ -129,7 +129,7 @@ Credential lists display a sequential number and the full credential ID. Use the
 
 Select **Configure a global shortcut**, choose a credential, and press the desired key combination when prompted. Use **Ctrl+Alt+Shift** with exactly one primary key. Prefer **F1 through F12**, then **A through Z**, then **0 through 9**. All three modifiers are required. Do not type the shortcut name. Press Backspace during capture to remove the current shortcut, or Escape to cancel. A combination can be assigned to only one credential.
 
-Select **Activate global shortcuts** to enter shortcut-listening mode. Press the configured combination in another application to start password input after a three-second delay. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
+Select **Activate global shortcuts** to enter shortcut-listening mode. Focus the intended password field in another window, then press and release the configured combination to start password input. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
 
 See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, recommended combinations, keyboard layout requirements, and input limitations. No combination is guaranteed to be unused by every application or operating system.
 
@@ -156,4 +156,5 @@ Matching privilege levels do not guarantee input in every protected context. Sec
 - If `git.exe` is not found when installing on a new computer, install Git for Windows.
 - If `pwa` is not recognised, run `Setup-PasswordAssistant.cmd` and open a new PowerShell 7 terminal.
 - If you move the repository, run `Setup-PasswordAssistant.cmd` again to update the path used by `pwa`.
+- If a stored password is missing, select **3. Edit credential**, choose its entry and confirm the replacement. Enter the optional user name and the new password. The entry keeps its name, category and shortcut.
 - If password input fails only when the target application is elevated, check the privilege levels described above. Do not elevate PasswordAssistant for routine use.

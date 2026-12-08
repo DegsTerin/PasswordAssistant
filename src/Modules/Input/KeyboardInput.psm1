@@ -65,7 +65,7 @@ namespace PasswordAssistant.Input
         private const Int16 ShiftStateAlt = 0x04;
 
         [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
+        public static extern IntPtr GetForegroundWindow();
 
         [DllImport("kernel32.dll")]
         private static extern UInt32 GetCurrentProcessId();
@@ -253,6 +253,11 @@ namespace PasswordAssistant.Input
 
         public static void TypePassword(SecureString password)
         {
+            TypePassword(password, IntPtr.Zero);
+        }
+
+        public static void TypePassword(SecureString password, IntPtr expectedWindow)
+        {
             if (password == null)
                 throw new ArgumentNullException("password");
 
@@ -265,6 +270,9 @@ namespace PasswordAssistant.Input
 
             if (targetWindow == IntPtr.Zero)
                 throw new InvalidOperationException("There is no active target window.");
+
+            if (expectedWindow != IntPtr.Zero && targetWindow != expectedWindow)
+                throw new InvalidOperationException("The target window changed before password input.");
 
             UInt32 targetProcessId;
             UInt32 targetThreadId = GetWindowThreadProcessId(targetWindow, out targetProcessId);
@@ -338,14 +346,36 @@ function Wait-PAHotkeyKeysReleased {
     [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased($PrimaryVirtualKey)
 }
 
+function Get-PAActiveWindow {
+    [CmdletBinding()]
+    param()
+
+    $window = [PasswordAssistant.Input.KeyboardAutomation]::GetForegroundWindow()
+    if ($window -eq [IntPtr]::Zero) {
+        throw 'The active window could not be identified.'
+    }
+
+    $window
+}
+
 function Send-PAPassword {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [System.Security.SecureString] $Password
+        [System.Security.SecureString] $Password,
+
+        [IntPtr] $TerminalWindow = [IntPtr]::Zero
     )
 
-    [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password)
+    $targetWindow = [IntPtr]::Zero
+    if ($TerminalWindow -ne [IntPtr]::Zero) {
+        $targetWindow = Get-PAActiveWindow
+        if ($targetWindow -eq $TerminalWindow) {
+            throw 'The PasswordAssistant terminal is still active. Switch to the target application before typing.'
+        }
+    }
+
+    [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow)
 }
 
-Export-ModuleMember -Function 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'
+Export-ModuleMember -Function 'Get-PAActiveWindow', 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'

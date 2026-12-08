@@ -210,13 +210,13 @@ Describe 'Global shortcut definitions' {
             }
 
             try {
-                Invoke-PACredentialHotkey -CredentialRecord $credential
+                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow ([IntPtr]42)
 
                 Should -Invoke Wait-PAHotkeyKeysReleased -Times 1 -Exactly -ParameterFilter {
                     $PrimaryVirtualKey -eq 122
                 }
                 Should -Invoke Start-Sleep -Times 0 -Exactly
-                Should -Invoke Send-PAPassword -Times 1 -Exactly
+                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 }
                 ($script:hotkeyInputOrder -join ',') | Should -Be 'wait:122,send'
             }
             finally {
@@ -343,3 +343,62 @@ Describe 'Global shortcut keyboard capture' {
     }
 }
 
+
+Describe 'Credential recovery and manual input' {
+    BeforeEach {
+        InModuleScope TerminalMenu {
+            $script:entry = [pscustomobject]@{
+                Id = [guid]::NewGuid()
+                Name = 'Synthetic'
+                TargetName = 'PasswordAssistant:synthetic'
+            }
+            Mock Get-PACredential { $entry }
+            Mock Select-PACredentialFromMenu { $entry }
+            Mock Get-PAStoredCredential { $null }
+            Mock Restore-PACredential {}
+        }
+    }
+
+    It 'allows the user to decline recovery' {
+        InModuleScope TerminalMenu {
+            Mock Read-Host { 'n' }
+            Update-PACredentialFromMenu
+            Should -Invoke Restore-PACredential -Times 0 -Exactly
+        }
+    }
+
+    It 'uses the selected credential for confirmed recovery' {
+        InModuleScope TerminalMenu {
+            Mock Read-PAText { 'synthetic-user' }
+            Mock Read-Host { 'y' }
+            Mock Read-Host { ConvertTo-SecureString 'Synthetic-input' -AsPlainText -Force } -ParameterFilter { $AsSecureString }
+            Update-PACredentialFromMenu
+            Should -Invoke Restore-PACredential -Times 1 -Exactly -ParameterFilter {
+                $Id -eq $entry.Id -and $UserName -eq 'synthetic-user'
+            }
+        }
+    }
+
+    It 'cancels manual input if the active terminal cannot be identified' {
+        InModuleScope TerminalMenu {
+            Mock Get-PAActiveWindow { throw 'No active window.' }
+            Mock Send-PAPassword {}
+            Send-PACredentialFromMenu
+            Should -Invoke Get-PAStoredCredential -Times 0 -Exactly
+            Should -Invoke Send-PAPassword -Times 0 -Exactly
+        }
+    }
+
+    It 'passes the terminal window captured before the countdown to the input guard' {
+        InModuleScope TerminalMenu {
+            Mock Get-PAStoredCredential { [pscustomobject]@{ Password = [System.Security.SecureString]::new() } }
+            Mock Get-PAActiveWindow { [IntPtr]42 }
+            Mock Read-Host {}
+            Mock Start-Sleep {}
+            Mock Send-PAPassword {}
+            Send-PACredentialFromMenu
+            Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 3 }
+            Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 }
+        }
+    }
+}

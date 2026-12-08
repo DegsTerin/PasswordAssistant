@@ -32,3 +32,19 @@ Describe 'Keyboard input safeguards' {
         } | Should -Not -Throw
     }
 }
+
+Describe 'Hosted terminal protection' {
+    It 'refuses to send input when the host window is still active' {
+        InModuleScope KeyboardInput {
+            Mock Get-PAActiveWindow { [IntPtr]42 }
+            $password = ConvertTo-SecureString 'Synthetic-input' -AsPlainText -Force
+            try {
+                { Send-PAPassword -Password $password -TerminalWindow ([IntPtr]42) } |
+                    Should -Throw '*terminal is still active*'
+            }
+            finally {
+                $password.Dispose()
+            }
+        }
+    }
+}
