@@ -31,7 +31,7 @@ Password characters must be directly available through the keyboard layout activ
 
 If a character cannot be mapped by that layout, the application cancels before sending any part of the password. It does not fall back to Unicode packet input because that input method is not handled consistently by console applications and terminal sessions.
 
-The application also accounts for Caps Lock when mapping letters. Release the Windows keys, Ctrl, Alt, and Shift before the countdown finishes. The application stops if a modifier key is still held when input begins.
+The application also accounts for Caps Lock when mapping letters. For manual password input (option 6), release the Windows keys, Ctrl, Alt, and Shift before input begins. Global shortcut input (option 8) is different: it starts on the shortcut key-down event and sends key-up events for any Ctrl, Alt, or Shift keys that are still held before sending password characters. The Windows keys must still be released.
 
 ## Windows API
 
@@ -61,7 +61,7 @@ Use this feature only when the intended application and input field are visible 
 5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel. During credential selection, press Escape to cancel.
 6. Select **Activate global shortcuts**.
 7. Focus the intended input field in the target application.
-8. Press the configured shortcut. The listener records the active window when it receives the shortcut. In the assistant’s Windows Terminal window it also records the selected tab and focused pane, and checks both again before sending. A different window at the start of input cancels the operation. PasswordAssistant waits only until Ctrl, Alt, Shift, and the primary shortcut key are released, then starts password input. This is not a fixed countdown. If the keys remain pressed for two seconds, the operation is cancelled.
+8. Press the configured shortcut. PasswordAssistant starts processing it when Windows reports the key-down event; it does not wait for the physical keys to be released. The listener records the active window when it receives the shortcut. In the assistant’s Windows Terminal window it also records the selected tab and focused pane, and checks both again before sending. A different window at the start of input cancels the operation. Immediately before input, PasswordAssistant sends key-up events for the Ctrl, Alt, and Shift modifiers that are still pressed. This prevents those modifiers from changing the password characters. Keep the Windows keys released. The primary shortcut key can remain physically pressed while password input starts.
 9. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
 
 A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode. Shortcuts saved by earlier versions that do not include all three modifiers must be configured again using Ctrl+Alt+Shift.
@@ -96,7 +96,7 @@ If a combination is already registered by Windows or another application, regist
 
 ## Global shortcut changes and partial input
 
-Activations queued for more than a second expire. The application checks for Escape between activations and after key release. It revalidates the saved assignment before reading the password. Reactivate shortcuts after changing an assignment in another session.
+Activations queued for more than a second expire. The application checks for Escape between activations and before reading the password. It revalidates the saved assignment before reading the password. Reactivate shortcuts after changing an assignment in another session.
 
 Control characters cannot be entered through keyboard automation. If Windows accepts only part of a sequence, check and clear the destination field before retrying. Use the interactive qualification steps in the [testing guide](../tests/README.md) for each keyboard layout.
 
