@@ -11,7 +11,8 @@ Describe 'Standalone installer' {
             $start = [Diagnostics.ProcessStartInfo]::new()
             if ($IsWindows) {
                 $start.FileName = $env:ComSpec
-                $start.Arguments = '/d /v:off /s /c ""' + $File + '""'
+                $start.WorkingDirectory = Split-Path -LiteralPath $File
+                $start.Arguments = '/d /v:off /c "call .\Install-PasswordAssistant.cmd"'
             }
             else {
                 # Exercise the identical bundled worker where the CMD entry point is unavailable.

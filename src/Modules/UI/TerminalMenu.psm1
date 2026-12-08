@@ -756,8 +756,12 @@ function Install-PAPasswordAssistant {
     }
 
     try {
-        & $env:ComSpec /d /c "`"$installerPath`""
-        $installerExitCode = $LASTEXITCODE
+        Push-Location -LiteralPath $projectRoot -ErrorAction Stop
+        try {
+            & $env:ComSpec /d /v:off /c 'call .\Install-PasswordAssistant.cmd'
+            $installerExitCode = $LASTEXITCODE
+        }
+        finally { Pop-Location }
 
         if ($installerExitCode -ne 0) {
             Write-Host "The installer exited with code $installerExitCode." -ForegroundColor Yellow

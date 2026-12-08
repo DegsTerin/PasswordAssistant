@@ -21,7 +21,6 @@ if not defined POWERSHELL_EXE (
     echo PowerShell 7.4 or later could not be located.
     echo Install or repair PowerShell 7, then run this installer again.
     pause
-    "%ComSpec%" /d /c exit 1
     exit /b 1
 )
 
@@ -30,7 +29,6 @@ if errorlevel 1 (
     echo PowerShell 7.4 or later is required.
     echo Update PowerShell 7, then run this installer again.
     pause
-    "%ComSpec%" /d /c exit 1
     exit /b 1
 )
 
@@ -39,7 +37,6 @@ if errorlevel 1 (
     echo Git for Windows is required.
     echo Install Git and run this installer again.
     pause
-    "%ComSpec%" /d /c exit 1
     exit /b 1
 )
 
@@ -50,7 +47,6 @@ set "PA_INSTALL_SOURCE=%~f0"
     if errorlevel 1 (
         echo Installation did not complete.
         pause
-        "%ComSpec%" /d /c exit 1
         exit /b 1
     )
     pause
