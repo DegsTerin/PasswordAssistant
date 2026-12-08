@@ -579,8 +579,6 @@ function Invoke-PACredentialHotkey {
     $stored = $null
     $lock = $null
     try {
-        $hotkeyDefinition = ConvertTo-PAHotkeyDefinition -Shortcut $CredentialRecord.Shortcut
-        Wait-PAHotkeyKeysReleased -PrimaryVirtualKey $hotkeyDefinition.VirtualKey
         if (Test-PAHotkeyStop) { $script:PAActionCancelled = $true; return }
         $lock = Open-PACredentialWriteLock
         $current = Get-PACredential | Where-Object Id -eq $CredentialRecord.Id | Select-Object -First 1
@@ -593,7 +591,7 @@ function Invoke-PACredentialHotkey {
             Write-Host 'The stored password is missing. Edit the credential to restore it.' -ForegroundColor Red
             return
         }
-        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow -TabReader $TabReader -ExpectedTab $ExpectedTab
+        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow -TabReader $TabReader -ExpectedTab $ExpectedTab -HotkeyActivation
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }
     catch {
@@ -664,7 +662,7 @@ function Start-PAGlobalHotkeyMode {
                 Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow -ExpectedWindow $targetWindow -TabReader $tabReader -ExpectedTab $targetTab
             }
 
-            Start-Sleep -Milliseconds 40
+            Start-Sleep -Milliseconds 10
         }
     }
     finally {

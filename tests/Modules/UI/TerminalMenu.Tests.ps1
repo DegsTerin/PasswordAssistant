@@ -187,7 +187,6 @@ Describe 'Global shortcut definitions' {
         InModuleScope TerminalMenu {
             $record = [pscustomobject]@{ Id = [guid]::NewGuid(); Name = 'Test'; Shortcut = 'Ctrl+Alt+Shift+F11'; TargetName = 'PasswordAssistant:test' }
             Mock Get-PACredential { [pscustomobject]@{ Id = $record.Id; Shortcut = ''; TargetName = $record.TargetName } }
-            Mock Wait-PAHotkeyKeysReleased {}
             Mock Test-PAHotkeyStop { $false }
             Mock Open-PACredentialWriteLock { [IO.MemoryStream]::new() }
             Mock Get-PAStoredCredential {}
@@ -198,7 +197,7 @@ Describe 'Global shortcut definitions' {
         }
     }
 
-    It 'sends the matching stored password immediately without a countdown' {
+    It 'forwards hotkey activation without waiting for the shortcut keys to be released' {
         InModuleScope TerminalMenu {
             $password = [System.Security.SecureString]::new()
             $password.AppendChar('x')
@@ -219,10 +218,6 @@ Describe 'Global shortcut definitions' {
             Mock Test-PAHotkeyStop { $false }
             Mock Open-PACredentialWriteLock { [IO.MemoryStream]::new() }
             Mock Get-PAStoredCredential { $syntheticVaultResult }
-            Mock Wait-PAHotkeyKeysReleased {
-                param($PrimaryVirtualKey)
-                [void]$script:hotkeyInputOrder.Add("wait:$PrimaryVirtualKey")
-            }
             Mock Start-Sleep {}
             Mock Send-PAPassword {
                 [void]$script:hotkeyInputOrder.Add('send')
@@ -231,12 +226,13 @@ Describe 'Global shortcut definitions' {
             try {
                 Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow ([IntPtr]42) -ExpectedWindow ([IntPtr]101)
 
-                Should -Invoke Wait-PAHotkeyKeysReleased -Times 1 -Exactly -ParameterFilter {
-                    $PrimaryVirtualKey -eq 122
-                }
                 Should -Invoke Start-Sleep -Times 0 -Exactly
-                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 -and $ExpectedWindow -eq [IntPtr]101 }
-                ($script:hotkeyInputOrder -join ',') | Should -Be 'wait:122,send'
+                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter {
+                    $TerminalWindow -eq [IntPtr]42 -and
+                    $ExpectedWindow -eq [IntPtr]101 -and
+                    $HotkeyActivation
+                }
+                ($script:hotkeyInputOrder -join ',') | Should -Be 'send'
             }
             finally {
                 $password.Dispose()

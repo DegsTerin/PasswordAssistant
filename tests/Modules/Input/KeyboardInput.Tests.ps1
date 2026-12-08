@@ -20,16 +20,30 @@ Describe 'Keyboard input safeguards' {
         }
     }
 
-    It 'rejects an invalid primary shortcut key before accessing Windows keyboard state' {
-        {
-            [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased(0)
-        } | Should -Throw '*primaryVirtualKey*'
+    It 'releases only the shortcut modifiers that are still pressed' {
+        $sequence = [PasswordAssistant.Input.KeyboardAutomation]::GetHotkeyModifierReleaseSequence(
+            $false,
+            $true,
+            $true,
+            $false,
+            $true,
+            $false
+        )
+
+        ($sequence -join ',') | Should -Be '165,160,162'
     }
 
-    It 'waits for the primary shortcut key and modifiers to be released on Windows' -Skip:(-not $IsWindows) {
-        {
-            [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased(0x7A)
-        } | Should -Not -Throw
+    It 'does not add key-up events when the shortcut modifiers are already released' {
+        $sequence = [PasswordAssistant.Input.KeyboardAutomation]::GetHotkeyModifierReleaseSequence(
+            $false,
+            $false,
+            $false,
+            $false,
+            $false,
+            $false
+        )
+
+        $sequence.Count | Should -Be 0
     }
 }
 
@@ -50,7 +64,7 @@ Describe 'Hosted terminal protection' {
 }
 
 Describe 'Window captured by a global shortcut' {
-    It 'cancels before native input when a different window is active after key release' {
+    It 'cancels before native input when the active window changed after shortcut activation' {
         InModuleScope KeyboardInput {
             Mock Get-PAActiveWindow { [IntPtr]102 }
             $password = [System.Security.SecureString]::new()

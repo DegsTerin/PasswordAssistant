@@ -6,8 +6,6 @@ using System.ComponentModel;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security;
-using System.Diagnostics;
-using System.Threading;
 
 namespace PasswordAssistant.Input
 {
@@ -68,8 +66,14 @@ namespace PasswordAssistant.Input
         private const UInt16 VirtualKeyShift = 0x10;
         private const UInt16 VirtualKeyControl = 0x11;
         private const UInt16 VirtualKeyMenu = 0x12;
-        private const UInt16 VirtualKeyRightMenu = 0xA5;
         private const UInt16 VirtualKeyCapital = 0x14;
+
+        private const UInt16 VirtualKeyLeftShift = 0xA0;
+        private const UInt16 VirtualKeyRightShift = 0xA1;
+        private const UInt16 VirtualKeyLeftControl = 0xA2;
+        private const UInt16 VirtualKeyRightControl = 0xA3;
+        private const UInt16 VirtualKeyLeftMenu = 0xA4;
+        private const UInt16 VirtualKeyRightMenu = 0xA5;
 
         private const Int16 ShiftStateShift = 0x01;
         private const Int16 ShiftStateControl = 0x02;
@@ -181,21 +185,43 @@ namespace PasswordAssistant.Input
             Array.Clear(modifiers, 0, modifiers.Length);
         }
 
+        private static bool IsKeyPressed(UInt16 virtualKey)
+        {
+            return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+        }
+
+        private static void EnsureWindowsKeysAreReleased()
+        {
+            UInt16[] windowsKeys = new UInt16[] { 0x5B, 0x5C };
+
+            try
+            {
+                foreach (UInt16 virtualKey in windowsKeys)
+                {
+                    if (IsKeyPressed(virtualKey))
+                        throw new InvalidOperationException("Release the Windows key before password input begins.");
+                }
+            }
+            finally
+            {
+                Array.Clear(windowsKeys, 0, windowsKeys.Length);
+            }
+        }
+
         private static void EnsureModifierKeysAreReleased()
         {
             UInt16[] modifierKeys = new UInt16[]
             {
                 VirtualKeyShift,
                 VirtualKeyControl,
-                VirtualKeyMenu,
-                0x5B, 0x5C // Windows keys
+                VirtualKeyMenu
             };
 
             try
             {
                 foreach (UInt16 virtualKey in modifierKeys)
                 {
-                    if ((GetAsyncKeyState(virtualKey) & 0x8000) != 0)
+                    if (IsKeyPressed(virtualKey))
                         throw new InvalidOperationException("Release all modifier keys before password input begins.");
                 }
             }
@@ -203,50 +229,65 @@ namespace PasswordAssistant.Input
             {
                 Array.Clear(modifierKeys, 0, modifierKeys.Length);
             }
+
+            EnsureWindowsKeysAreReleased();
         }
 
-        private static bool AreHotkeyKeysPressed(UInt16 primaryKey)
+        public static UInt16[] GetHotkeyModifierReleaseSequence(
+            bool leftAltPressed,
+            bool rightAltPressed,
+            bool leftShiftPressed,
+            bool rightShiftPressed,
+            bool leftControlPressed,
+            bool rightControlPressed)
         {
-            UInt16[] hotkeyKeys = new UInt16[]
-            {
-                VirtualKeyShift,
-                VirtualKeyControl,
-                VirtualKeyMenu,
-                primaryKey
-            };
+            List<UInt16> releaseKeys = new List<UInt16>(6);
+
+            // Release Alt first, while Ctrl and Shift still prevent it being interpreted alone.
+            if (leftAltPressed) releaseKeys.Add(VirtualKeyLeftMenu);
+            if (rightAltPressed) releaseKeys.Add(VirtualKeyRightMenu);
+            if (leftShiftPressed) releaseKeys.Add(VirtualKeyLeftShift);
+            if (rightShiftPressed) releaseKeys.Add(VirtualKeyRightShift);
+            if (leftControlPressed) releaseKeys.Add(VirtualKeyLeftControl);
+            if (rightControlPressed) releaseKeys.Add(VirtualKeyRightControl);
+
+            return releaseKeys.ToArray();
+        }
+
+        private static NativeInput[] PrependPressedHotkeyModifierReleases(
+            NativeInput[] inputs,
+            ref Int32 inputCount)
+        {
+            UInt16[] releaseKeys = GetHotkeyModifierReleaseSequence(
+                IsKeyPressed(VirtualKeyLeftMenu),
+                IsKeyPressed(VirtualKeyRightMenu),
+                IsKeyPressed(VirtualKeyLeftShift),
+                IsKeyPressed(VirtualKeyRightShift),
+                IsKeyPressed(VirtualKeyLeftControl),
+                IsKeyPressed(VirtualKeyRightControl));
 
             try
             {
-                foreach (UInt16 virtualKey in hotkeyKeys)
-                {
-                    if ((GetAsyncKeyState(virtualKey) & 0x8000) != 0)
-                        return true;
-                }
+                if (releaseKeys.Length == 0)
+                    return inputs;
 
-                return false;
+                NativeInput[] combined = new NativeInput[checked(inputCount + releaseKeys.Length)];
+                Int32 combinedCount = 0;
+
+                foreach (UInt16 virtualKey in releaseKeys)
+                    AppendInput(combined, ref combinedCount, virtualKey, true);
+
+                Array.Copy(inputs, 0, combined, combinedCount, inputCount);
+                combinedCount += inputCount;
+
+                Array.Clear(inputs, 0, inputs.Length);
+                inputCount = combinedCount;
+
+                return combined;
             }
             finally
             {
-                Array.Clear(hotkeyKeys, 0, hotkeyKeys.Length);
-            }
-        }
-
-        public static void WaitForHotkeyKeysToBeReleased(UInt32 primaryVirtualKey)
-        {
-            if (primaryVirtualKey == 0 || primaryVirtualKey > UInt16.MaxValue)
-                throw new ArgumentOutOfRangeException("primaryVirtualKey");
-
-            const Int64 timeoutMilliseconds = 2000;
-            const Int32 pollIntervalMilliseconds = 10;
-            Stopwatch stopwatch = Stopwatch.StartNew();
-            UInt16 primaryKey = (UInt16)primaryVirtualKey;
-
-            while (AreHotkeyKeysPressed(primaryKey))
-            {
-                if (stopwatch.ElapsedMilliseconds >= timeoutMilliseconds)
-                    throw new TimeoutException("The shortcut keys remained pressed. Release Ctrl, Alt, Shift, and the primary shortcut key, then try again.");
-
-                Thread.Sleep(pollIntervalMilliseconds);
+                Array.Clear(releaseKeys, 0, releaseKeys.Length);
             }
         }
 
@@ -292,13 +333,23 @@ namespace PasswordAssistant.Input
         public static void TypePassword(SecureString password, IntPtr expectedWindow,
                                         Func<IntPtr, string> readTab, string expectedTab)
         {
+            TypePassword(password, expectedWindow, readTab, expectedTab, false);
+        }
+
+        public static void TypePassword(SecureString password, IntPtr expectedWindow,
+                                        Func<IntPtr, string> readTab, string expectedTab,
+                                        bool hotkeyActivation)
+        {
             if (password == null)
                 throw new ArgumentNullException("password");
 
             if (password.Length == 0)
                 throw new ArgumentException("The password cannot be empty.", "password");
 
-            EnsureModifierKeysAreReleased();
+            if (hotkeyActivation)
+                EnsureWindowsKeysAreReleased();
+            else
+                EnsureModifierKeysAreReleased();
 
             IntPtr targetWindow = GetForegroundWindow();
 
@@ -348,9 +399,22 @@ namespace PasswordAssistant.Input
                     throw new PasswordFocusException("The target window changed before password input. Operation cancelled.");
 
                 if (readTab != null) CheckTab(expectedTab, readTab(targetWindow));
-                EnsureModifierKeysAreReleased();
+
+                if (hotkeyActivation)
+                {
+                    EnsureWindowsKeysAreReleased();
+                    passwordInputs = PrependPressedHotkeyModifierReleases(passwordInputs, ref passwordInputCount);
+                }
+                else
+                {
+                    EnsureModifierKeysAreReleased();
+                }
+
                 if (GetForegroundWindow() != targetWindow)
                     throw new PasswordFocusException("The target window changed before password input.");
+
+                if (readTab != null) CheckTab(expectedTab, readTab(targetWindow));
+
                 SendOrThrow(passwordInputs, passwordInputCount);
 
                 if (GetForegroundWindow() != targetWindow || (readTab != null && readTab(targetWindow) != expectedTab))
@@ -371,17 +435,6 @@ namespace PasswordAssistant.Input
 
 if (-not ('PasswordAssistant.Input.KeyboardAutomation' -as [type])) {
     Add-Type -TypeDefinition $nativeSource -Language CSharp -ErrorAction Stop
-}
-
-function Wait-PAHotkeyKeysReleased {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [ValidateRange(1, 65535)]
-        [uint32] $PrimaryVirtualKey
-    )
-
-    [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased($PrimaryVirtualKey)
 }
 
 function Get-PAActiveWindow {
@@ -442,7 +495,9 @@ function Send-PAPassword {
 
         [Func[IntPtr,string]] $TabReader,
 
-        [string] $ExpectedTab
+        [string] $ExpectedTab,
+
+        [switch] $HotkeyActivation
     )
 
     $hasExpectedWindow = $PSBoundParameters.ContainsKey('ExpectedWindow')
@@ -465,9 +520,22 @@ function Send-PAPassword {
         $current = $TabReader.Invoke($targetWindow)
         if (-not $hasExpectedWindow) { $ExpectedTab = $current }
         [PasswordAssistant.Input.KeyboardAutomation]::CheckTab($ExpectedTab, $current)
-        [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow, $TabReader, $ExpectedTab)
+        [PasswordAssistant.Input.KeyboardAutomation]::TypePassword(
+            $Password,
+            $targetWindow,
+            $TabReader,
+            $ExpectedTab,
+            $HotkeyActivation.IsPresent)
     }
-    else { [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow) }
+    else
+    {
+        [PasswordAssistant.Input.KeyboardAutomation]::TypePassword(
+            $Password,
+            $targetWindow,
+            $null,
+            $null,
+            $HotkeyActivation.IsPresent)
+    }
 }
 
-Export-ModuleMember -Function 'Get-PAActiveWindow', 'Get-PATerminalTabReader', 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'
+Export-ModuleMember -Function 'Get-PAActiveWindow', 'Get-PATerminalTabReader', 'Send-PAPassword'

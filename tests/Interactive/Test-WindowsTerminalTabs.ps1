@@ -81,9 +81,10 @@ try {
                 Start-Sleep -Milliseconds 10
             }
             if ($id -ne 1 -or $capturedWindow -ne $destination -or -not $tab) { throw 'The shortcut did not capture the target tab.' }
-            Wait-PAHotkeyKeysReleased -PrimaryVirtualKey 0x4C
             $password = ConvertTo-SecureString $sample -AsPlainText -Force
-            try { Send-PAPassword -Password $password -TerminalWindow $window -ExpectedWindow $capturedWindow -TabReader $reader -ExpectedTab $tab }
+            try {
+                Send-PAPassword -Password $password -TerminalWindow $window -ExpectedWindow $capturedWindow -TabReader $reader -ExpectedTab $tab -HotkeyActivation
+            }
             finally { $password.Dispose() }
             if ($SecondWindow) {
                 Wait-FixtureFile 'Switch.ready'
@@ -114,14 +115,20 @@ public static extern void keybd_event(byte key, byte scan, uint flags, System.UI
         [IO.File]::WriteAllText("$State/Target.ready", 'ready')
         Wait-FixtureFile 'Target.verified'
         foreach ($key in 0x11,0x12,0x10,0x4C) { [TabFixture.TestShortcut]::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
-        foreach ($key in 0x4C,0x10,0x12,0x11) { [TabFixture.TestShortcut]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }
-        $received = ''
-        $deadline = [datetime]::UtcNow.AddSeconds(20)
-        while ($received.Length -lt $sample.Length -and [datetime]::UtcNow -lt $deadline) {
-            if ([Console]::KeyAvailable) { $received += [Console]::ReadKey($true).KeyChar }
-            else { Start-Sleep -Milliseconds 20 }
+        try {
+            $received = ''
+            $deadline = [datetime]::UtcNow.AddSeconds(20)
+            while ($received.Length -lt $sample.Length -and [datetime]::UtcNow -lt $deadline) {
+                if ([Console]::KeyAvailable) { $received += [Console]::ReadKey($true).KeyChar }
+                else { Start-Sleep -Milliseconds 20 }
+            }
+            if ($received -cne $sample) { throw 'The target did not receive the exact synthetic text before the shortcut was released.' }
         }
-        if ($received -cne $sample) { throw 'The target did not receive the exact synthetic text.' }
+        finally {
+            foreach ($key in 0x4C,0x10,0x12,0x11) {
+                [TabFixture.TestShortcut]::keybd_event($key, 0, 2, [UIntPtr]::Zero)
+            }
+        }
         [IO.File]::WriteAllText("$State/Target.received", 'received')
         Wait-FixtureFile 'Assistant.passed'
         [IO.File]::WriteAllText("$State/Target.passed", 'passed')
