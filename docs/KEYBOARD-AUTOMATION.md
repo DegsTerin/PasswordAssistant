@@ -21,7 +21,7 @@ The password is not copied to the clipboard. The input sequence does not use Uni
 
 ## Ubuntu / WSL in another Windows Terminal tab
 
-Keep the assistant tab focused while starting option 6 or 8. For option 8, wait for the activation message, select the Ubuntu tab, focus the password prompt and press and release the shortcut. For option 6, switch tabs during the countdown. At a sudo prompt, typed characters normally remain invisible. Press Enter yourself to submit.
+Keep the assistant tab focused while starting option 6 or 8. For option 8, wait for the activation message, select the Ubuntu tab and focus the password prompt. Press the configured shortcut; password input starts on key-down, so you do not need to release the combination first. For option 6, switch tabs during the countdown. At a sudo prompt, typed characters normally remain invisible. Press Enter yourself to submit.
 
 Windows UI Automation identifies the selected tab and its focused terminal pane. Setup briefly writes a random marker to the assistant console to verify which tab owns it. Matching tab titles are supported. If the assistant cannot verify its terminal, keep the tab focused and retry. A second Windows Terminal window also requires an identified destination tab and pane. Turn off Windows Terminal broadcast input before typing a password in a split tab. Stop the listener before moving its tab to another window, then reactivate it there.
 
