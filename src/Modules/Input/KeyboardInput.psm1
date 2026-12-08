@@ -243,7 +243,7 @@ namespace PasswordAssistant.Input
         {
             List<UInt16> releaseKeys = new List<UInt16>(6);
 
-            // Release Alt first, while Ctrl and Shift are still neutralising the shortcut.
+            // Release Alt first, while Ctrl and Shift still prevent it being interpreted alone.
             if (leftAltPressed) releaseKeys.Add(VirtualKeyLeftMenu);
             if (rightAltPressed) releaseKeys.Add(VirtualKeyRightMenu);
             if (leftShiftPressed) releaseKeys.Add(VirtualKeyLeftShift);
@@ -435,17 +435,6 @@ namespace PasswordAssistant.Input
 
 if (-not ('PasswordAssistant.Input.KeyboardAutomation' -as [type])) {
     Add-Type -TypeDefinition $nativeSource -Language CSharp -ErrorAction Stop
-}
-
-function Wait-PAHotkeyKeysReleased {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [ValidateRange(1, 65535)]
-        [uint32] $PrimaryVirtualKey
-    )
-
-    [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased($PrimaryVirtualKey)
 }
 
 function Get-PAActiveWindow {
