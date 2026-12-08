@@ -20,16 +20,30 @@ Describe 'Keyboard input safeguards' {
         }
     }
 
-    It 'rejects an invalid primary shortcut key before accessing Windows keyboard state' {
-        {
-            [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased(0)
-        } | Should -Throw '*primaryVirtualKey*'
+    It 'releases only the shortcut modifiers that are still pressed' {
+        $sequence = [PasswordAssistant.Input.KeyboardAutomation]::GetHotkeyModifierReleaseSequence(
+            $false,
+            $true,
+            $true,
+            $false,
+            $true,
+            $false
+        )
+
+        ($sequence -join ',') | Should -Be '165,160,162'
     }
 
-    It 'waits for the primary shortcut key and modifiers to be released on Windows' -Skip:(-not $IsWindows) {
-        {
-            [PasswordAssistant.Input.KeyboardAutomation]::WaitForHotkeyKeysToBeReleased(0x7A)
-        } | Should -Not -Throw
+    It 'does not add key-up events when the shortcut modifiers are already released' {
+        $sequence = [PasswordAssistant.Input.KeyboardAutomation]::GetHotkeyModifierReleaseSequence(
+            $false,
+            $false,
+            $false,
+            $false,
+            $false,
+            $false
+        )
+
+        $sequence.Count | Should -Be 0
     }
 }
 
