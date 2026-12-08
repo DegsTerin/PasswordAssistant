@@ -77,3 +77,11 @@ Describe 'Window captured by a global shortcut' {
         }
     }
 }
+
+Describe 'Windows delivery results' {
+    It 'distinguishes blocked, partial and complete delivery without sending any keys' {
+        { [PasswordAssistant.Input.KeyboardAutomation]::CheckInputResult(0, 4, 5) } | Should -Throw '*Windows did not accept*'
+        { [PasswordAssistant.Input.KeyboardAutomation]::CheckInputResult(2, 4, 0) } | Should -Throw '*clear the target field*'
+        { [PasswordAssistant.Input.KeyboardAutomation]::CheckInputResult(4, 4, 0) } | Should -Not -Throw
+    }
+}

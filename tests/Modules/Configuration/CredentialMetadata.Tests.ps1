@@ -76,6 +76,43 @@ Describe 'Credential metadata repository' {
             Should -Be ''
     }
 
+    It 'rejects invalid fields before persisting them' {
+        { Add-PACredentialRecord -Name '   ' -TargetName 'PasswordAssistant:synthetic' } | Should -Throw
+        { Add-PACredentialRecord -Name 'Example' -TargetName 'OtherApp:synthetic' } | Should -Throw
+        @(Get-PACredentialRecord).Count | Should -Be 0
+    }
+
+    It 'preserves a validated backup and restores it after index corruption' {
+        $entry = Add-PACredentialRecord -Name 'Original' -TargetName 'PasswordAssistant:test'
+        Update-PACredentialRecord -Id $entry.Id -Name 'New' | Out-Null
+        $state = @(Get-PAMetadataStatus)
+        $state[1].State | Should -Be 'Valid'
+        Set-Content -LiteralPath $state[0].Path -Value 'invalid'
+        (Get-PAMetadataStatus)[0].State | Should -Be 'Invalid'
+        Restore-PAMetadataBackup -Confirm:$false
+        (Get-PACredentialRecord).Name | Should -Be 'Original'
+    }
+
+    It 'rejects duplicate IDs and accepts legacy records without a revision or shortcut' {
+        $entry = Add-PACredentialRecord -Name 'Legacy' -TargetName 'PasswordAssistant:test'
+        $path = (Get-PAMetadataStatus)[0].Path
+        $record = @{ Id = $entry.Id; Name = $entry.Name; Category = ''; TargetName = $entry.TargetName }
+        $doc = @{ SchemaVersion = 1; Credentials = @($record) }
+        $doc | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path
+        (Get-PACredentialRecord).Shortcut | Should -Be ''
+        $doc.Credentials += $record
+        $doc | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path
+        { Get-PACredentialRecord } | Should -Throw '*duplicate ID*'
+    }
+
+    It 'protects public metadata writers from competing writers' {
+        $lock = Open-PACredentialWriteLock
+        try {
+            { Add-PACredentialRecord -Name 'Concurrent' -TargetName 'PasswordAssistant:test' } | Should -Throw
+        }
+        finally { $lock.Dispose() }
+    }
+
     It 'rejects malformed metadata instead of overwriting it' {
         $metadataDirectory = Join-Path $env:LOCALAPPDATA 'PasswordAssistant'
         $null = New-Item -ItemType Directory -Path $metadataDirectory -Force

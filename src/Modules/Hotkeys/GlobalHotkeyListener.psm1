@@ -33,7 +33,7 @@ namespace PasswordAssistant.Hotkeys
     {
         private const UInt32 HotkeyMessage = 0x0312;
         private const UInt32 QuitMessage = 0x0012;
-        private const UInt32 PeekNoRemove = 0x0000;
+        private const UInt32 RemoveMessage = 0x0001;
         private const UInt32 ModifierNoRepeat = 0x4000;
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -43,28 +43,19 @@ namespace PasswordAssistant.Hotkeys
         private static extern bool UnregisterHotKey(IntPtr window, Int32 id);
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern Int32 GetMessage(out NativeMessage message, IntPtr window, UInt32 minimum, UInt32 maximum);
-
-        [DllImport("user32.dll", SetLastError = true)]
         private static extern bool PeekMessage(out NativeMessage message, IntPtr window, UInt32 minimum, UInt32 maximum, UInt32 remove);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool PostThreadMessage(UInt32 threadId, UInt32 message, UIntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
-        [DllImport("kernel32.dll")]
-        private static extern UInt32 GetCurrentThreadId();
-
         private readonly Int32[] _ids;
         private readonly UInt32[] _modifiers;
         private readonly UInt32[] _keys;
-        private readonly ConcurrentQueue<(Int32 Id, IntPtr Window)> _events = new ConcurrentQueue<(Int32 Id, IntPtr Window)>();
+        private readonly ConcurrentQueue<(Int32 Id, IntPtr Window, UInt32 Time)> _events = new ConcurrentQueue<(Int32 Id, IntPtr Window, UInt32 Time)>();
         private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
         private readonly Thread _thread;
-        private UInt32 _threadId;
-        private Exception _startupError;
+        private readonly ManualResetEventSlim _stop = new ManualResetEventSlim(false);
+        private volatile Exception _startupError;
         private bool _disposed;
 
         public GlobalHotkeyListener(Int32[] ids, UInt32[] modifiers, UInt32[] keys)
@@ -97,51 +88,41 @@ namespace PasswordAssistant.Hotkeys
 
         private void MessageLoop()
         {
-            _threadId = GetCurrentThreadId();
-            NativeMessage message;
-            PeekMessage(out message, IntPtr.Zero, 0, 0, PeekNoRemove);
-
             List<Int32> registered = new List<Int32>();
-
             try
             {
                 for (int index = 0; index < _ids.Length; index++)
                 {
                     if (!RegisterHotKey(IntPtr.Zero, _ids[index], _modifiers[index] | ModifierNoRepeat, _keys[index]))
-                        throw new Win32Exception(Marshal.GetLastWin32Error(), "A global keyboard shortcut is already in use or could not be registered.");
-
+                    {
+                        string key = ((ConsoleKey)_keys[index]).ToString();
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not register Ctrl+Alt+Shift+" + key + ". Choose another combination.");
+                    }
                     registered.Add(_ids[index]);
+                }
+                _ready.Set();
+                while (!_stop.IsSet)
+                {
+                    NativeMessage message;
+                    if (!PeekMessage(out message, IntPtr.Zero, 0, 0, RemoveMessage))
+                    {
+                        _stop.Wait(10);
+                        continue;
+                    }
+                    if (message.Message == QuitMessage) break;
+                    if (message.Message == HotkeyMessage)
+                        _events.Enqueue((unchecked((Int32)message.WParam.ToUInt32()), GetForegroundWindow(), message.Time));
                 }
             }
             catch (Exception error)
             {
                 _startupError = error;
-
-                foreach (Int32 id in registered)
-                    UnregisterHotKey(IntPtr.Zero, id);
-
-                _ready.Set();
-                return;
-            }
-
-            _ready.Set();
-
-            try
-            {
-                Int32 result;
-                while ((result = GetMessage(out message, IntPtr.Zero, 0, 0)) > 0)
-                {
-                    if (message.Message == HotkeyMessage)
-                        _events.Enqueue((unchecked((Int32)message.WParam.ToUInt32()), GetForegroundWindow()));
-                }
-
-                if (result == -1)
-                    _startupError = new Win32Exception(Marshal.GetLastWin32Error(), "The global shortcut message loop failed.");
             }
             finally
             {
                 foreach (Int32 id in registered)
                     UnregisterHotKey(IntPtr.Zero, id);
+                _ready.Set();
             }
         }
 
@@ -152,10 +133,19 @@ namespace PasswordAssistant.Hotkeys
 
         public bool TryDequeue(out Int32 id, out IntPtr window)
         {
-            bool available = _events.TryDequeue(out var activation);
-            id = activation.Id;
-            window = activation.Window;
-            return available;
+            if (_startupError != null) throw _startupError;
+            if (!_thread.IsAlive && !_disposed)
+                throw new InvalidOperationException("The shortcut listener stopped. Activate shortcuts again.");
+            while (_events.TryDequeue(out var activation))
+            {
+                if (unchecked((UInt32)Environment.TickCount - activation.Time) > 1000) continue;
+                id = activation.Id;
+                window = activation.Window;
+                return true;
+            }
+            id = 0;
+            window = IntPtr.Zero;
+            return false;
         }
 
         public void Dispose()
@@ -165,12 +155,11 @@ namespace PasswordAssistant.Hotkeys
 
             _disposed = true;
 
-            if (_threadId != 0 && _thread.IsAlive)
-                PostThreadMessage(_threadId, QuitMessage, UIntPtr.Zero, IntPtr.Zero);
-
-            if (_thread.IsAlive)
-                _thread.Join(3000);
-
+            _stop.Set();
+            if (!_thread.Join(3000))
+                throw new TimeoutException("The shortcut listener did not stop in time.");
+            _events.Clear();
+            _stop.Dispose();
             _ready.Dispose();
         }
     }

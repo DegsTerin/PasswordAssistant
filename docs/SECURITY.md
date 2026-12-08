@@ -21,7 +21,7 @@ Metadata must not contain the password, a reversible password representation, or
 - Do not write secrets to temporary files or the clipboard.
 - Do not send input until the target window has been checked.
 - Cancel if the target window changes before or during the operation.
-- Send Enter only after the password input operation completes successfully.
+- Leave form submission to the user. Reject control characters before sending the sequence.
 - Never attempt to bypass protected fields, secure desktops, or application security controls.
 
 PowerShell and .NET strings are immutable. The implementation must document this limitation and minimise the lifetime and number of copies of secret values.

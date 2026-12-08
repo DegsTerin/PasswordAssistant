@@ -15,7 +15,8 @@ function Read-PAText {
 
         [string] $DefaultValue = '',
 
-        [int] $MaximumLength = 80
+        [int] $MaximumLength = 80,
+        [switch] $AllowClear
     )
 
     while ($true) {
@@ -23,7 +24,9 @@ function Read-PAText {
             $value = Read-Host $Prompt
         }
         else {
-            $value = Read-Host "$Prompt [$DefaultValue]"
+            $hint = if ($AllowClear) { ' (Enter to keep, /clear to remove)' } else { '' }
+            $value = Read-Host "$Prompt [$DefaultValue]$hint"
+            if ($AllowClear -and $value -ceq '/clear') { return '' }
             if ([string]::IsNullOrWhiteSpace($value)) {
                 $value = $DefaultValue
             }
@@ -93,6 +96,7 @@ function Select-PACredentialFromMenu {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
         [object[]] $Records,
 
         [Parameter(Mandatory)]
@@ -198,21 +202,23 @@ function Add-PACredentialFromMenu {
 
 function Update-PACredentialFromMenu {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param()
+    param([psobject] $Selected)
 
-    $credentials = @(Get-PACredential)
-    if ($credentials.Count -eq 0) {
-        Write-Host 'There are no credentials to edit.'
-        return
+    if ($null -eq $Selected) {
+        $credentials = @(Get-PACredential)
+        if ($credentials.Count -eq 0) {
+            Write-Host 'There are no credentials to edit.'
+            return
+        }
+
+        $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to edit'
     }
-
-    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to edit'
     if ($null -eq $selected) {
         return
     }
 
     $id = [guid]$selected.Id
-    $storedCredential = Get-PAStoredCredential -TargetName $selected.TargetName
+    $storedCredential = Get-PAStoredCredential -TargetName $selected.TargetName -InfoOnly
 
     $recover = $null -eq $storedCredential
     if ($recover) {
@@ -224,20 +230,20 @@ function Update-PACredentialFromMenu {
         $changePassword = $true
     }
     else {
-        try {
-            $currentUserName = $storedCredential.UserName
-        }
-        finally {
-            $storedCredential.Password.Dispose()
-        }
+        $currentUserName = $storedCredential.UserName
         $name = Read-PAText -Prompt 'New name' -DefaultValue $selected.Name -MaximumLength 80
-        $category = Read-PAText -Prompt 'New category' -DefaultValue $selected.Category -MaximumLength 60
-        $userName = Read-PAText -Prompt 'New user name' -DefaultValue $currentUserName -MaximumLength 256
+        $category = Read-PAText -Prompt 'New category' -AllowClear -DefaultValue $selected.Category -MaximumLength 60
+        $userName = Read-PAText -Prompt 'New user name' -AllowClear -DefaultValue $currentUserName -MaximumLength 256
         $changePassword = (Read-Host 'Change password as well? (y/N)') -match '^(y|yes)$'
     }
 
     if (-not $PSCmdlet.ShouldProcess($selected.Name, 'Update credential')) {
         return
+    }
+
+    if (-not $recover) {
+        $edit = @{ Id = $id; Name = $name; Category = $category; ExpectedRevision = $selected.Revision; Confirm = $false }
+        if ($userName -cne $currentUserName) { $edit.UserName = $userName }
     }
 
     try {
@@ -253,7 +259,7 @@ function Update-PACredentialFromMenu {
                     Restore-PACredential -Id $id -UserName $userName -Password $password -Confirm:$false
                 }
                 else {
-                    Set-PACredential -Id $id -Name $name -Category $category -UserName $userName -Password $password -Confirm:$false
+                    Set-PACredential @edit -Password $password | Out-Null
                 }
             }
             finally {
@@ -261,10 +267,16 @@ function Update-PACredentialFromMenu {
             }
         }
         else {
-            Set-PACredential -Id $id -Name $name -Category $category -UserName $userName -Confirm:$false
+            Set-PACredential @edit | Out-Null
         }
 
         Write-Host 'Credential updated successfully.' -ForegroundColor Green
+    }
+    catch [System.IO.IOException] {
+        Write-Host 'Could not save the edit. Check file access and retry after other changes finish.' -ForegroundColor Red
+    }
+    catch [System.Data.DBConcurrencyException], [System.Data.DuplicateNameException] {
+        Write-Host $_.Exception.Message -ForegroundColor Yellow
     }
     catch [System.InvalidOperationException] {
         Write-Host 'The update failed. Verify the stored credential before using it again.' -ForegroundColor Red
@@ -296,8 +308,13 @@ function Remove-PACredentialFromMenu {
     }
 
     try {
-        $null = Remove-PACredential -Id $id -Confirm:$false
-        Write-Host 'Credential deleted.' -ForegroundColor Green
+        if (Remove-PACredential -Id $id -Confirm:$false) {
+            Write-Host 'Credential deleted.' -ForegroundColor Green
+        }
+        else { Write-Host 'This credential is already absent.' -ForegroundColor Yellow }
+    }
+    catch [InvalidOperationException] {
+        Write-Host 'Deletion failed. Verify the vault entry and metadata before retrying.' -ForegroundColor Red
     }
     catch {
         Write-Host 'The credential could not be deleted.' -ForegroundColor Red
@@ -311,7 +328,7 @@ function Search-PACredentialFromMenu {
     $term = Read-PAText -Prompt 'Search name or category' -MaximumLength 80
     $searchResults = @(Get-PAOrderedCredential -Records @(
         Get-PACredential |
-            Where-Object { $_.Name -like "*$term*" -or $_.Category -like "*$term*" }
+            Where-Object { $_.Name.Contains($term, [StringComparison]::OrdinalIgnoreCase) -or $_.Category.Contains($term, [StringComparison]::OrdinalIgnoreCase) }
     ))
 
     if ($searchResults.Count -eq 0) {
@@ -319,32 +336,28 @@ function Search-PACredentialFromMenu {
         return
     }
 
-    $rows = for ($index = 0; $index -lt $searchResults.Count; $index++) {
-        [pscustomobject]@{
-            Number   = $index + 1
-            Name     = $searchResults[$index].Name
-            Category = $searchResults[$index].Category
-            Shortcut = $searchResults[$index].Shortcut
-            Id       = $searchResults[$index].Id
-        }
+    $selected = Select-PACredentialFromMenu -Records $searchResults -Prompt 'Search result number'
+    if ($null -eq $selected) { return }
+    $action = Read-Host 'Type password (T), edit (E), or Enter to return'
+    switch ($action) {
+        't' { Send-PACredentialFromMenu -Selected $selected }
+        'e' { Update-PACredentialFromMenu -Selected $selected }
     }
-
-    $rows |
-        Format-Table -Property Number, Name, Category, Shortcut, Id -AutoSize |
-        Out-Host
 }
 
 function Send-PACredentialFromMenu {
     [CmdletBinding()]
-    param()
+    param([psobject] $Selected)
 
-    $credentials = @(Get-PACredential)
-    if ($credentials.Count -eq 0) {
-        Write-Host 'There are no credentials to use.'
-        return
+    if ($null -eq $Selected) {
+        $credentials = @(Get-PACredential)
+        if ($credentials.Count -eq 0) {
+            Write-Host 'There are no credentials to use.'
+            return
+        }
+
+        $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to use'
     }
-
-    $selected = Select-PACredentialFromMenu -Records $credentials -Prompt 'Credential number to use'
     if ($null -eq $selected) {
         return
     }
@@ -357,29 +370,30 @@ function Send-PACredentialFromMenu {
         return
     }
 
-    $stored = Get-PAStoredCredential -TargetName $selected.TargetName
-    if ($null -eq $stored) {
-        Write-Host 'The stored password is missing. Re-enter the password by editing this credential.' -ForegroundColor Red
-        return
-    }
-
+    $stored = $null
     try {
         $null = Read-Host 'Press Enter here, then switch to the intended password field within three seconds'
         if ((Get-PAActiveWindow) -ne $terminalWindow) {
             throw [PasswordAssistant.Input.PasswordFocusException]::new('The active window changed before the countdown started. Try again and press Enter in the terminal.')
         }
         Start-Sleep -Seconds 3
+        $stored = Get-PAStoredCredential -TargetName $selected.TargetName
+        if ($null -eq $stored) {
+            Write-Host 'The stored password is missing. Re-enter the password by editing this credential.' -ForegroundColor Red
+            return
+        }
+
         Send-PAPassword -Password $stored.Password -TerminalWindow $terminalWindow
         Write-Host 'Password input completed.' -ForegroundColor Green
     }
-    catch [PasswordAssistant.Input.PasswordFocusException] {
+    catch [PasswordAssistant.Input.PasswordInputException] {
         Write-Host $_.Exception.GetBaseException().Message -ForegroundColor Yellow
     }
     catch {
         Write-Host 'Password input was cancelled or could not be completed. Check the active window and Windows security restrictions.' -ForegroundColor Red
     }
     finally {
-        $stored.Password.Dispose()
+        if ($null -ne $stored) { $stored.Password.Dispose() }
     }
 }
 
@@ -508,7 +522,7 @@ function Read-PAHotkeyFromKeyboard {
     param()
 
     Write-Host 'Press the shortcut combination now.' -ForegroundColor Yellow
-    Write-Host 'Use Ctrl, Alt or Shift with A-Z, 0-9, or F1-F12.'
+    Write-Host 'Use Ctrl+Alt+Shift with A-Z, 0-9, or F1-F12.'
     Write-Host 'Press Backspace to remove the current shortcut, or Escape to cancel.'
     Write-Host ''
 
@@ -586,6 +600,13 @@ function Set-PACredentialShortcutFromMenu {
     }
 }
 
+function Test-PAHotkeyStop {
+    while ([Console]::KeyAvailable) {
+        if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::Escape) { return $true }
+    }
+    return $false
+}
+
 function Invoke-PACredentialHotkey {
     [CmdletBinding()]
     param(
@@ -599,16 +620,23 @@ function Invoke-PACredentialHotkey {
         [IntPtr] $ExpectedWindow
     )
 
-    $stored = Get-PAStoredCredential -TargetName $CredentialRecord.TargetName
-
-    if ($null -eq $stored) {
-        Write-Host ("Stored password missing for {0}." -f $CredentialRecord.Name) -ForegroundColor Red
-        return
-    }
-
+    $stored = $null
+    $lock = $null
     try {
         $hotkeyDefinition = ConvertTo-PAHotkeyDefinition -Shortcut $CredentialRecord.Shortcut
         Wait-PAHotkeyKeysReleased -PrimaryVirtualKey $hotkeyDefinition.VirtualKey
+        if (Test-PAHotkeyStop) { $script:PAActionCancelled = $true; return }
+        $lock = Open-PACredentialWriteLock
+        $current = Get-PACredential | Where-Object Id -eq $CredentialRecord.Id | Select-Object -First 1
+        if ($null -eq $current -or $current.Shortcut -ne $CredentialRecord.Shortcut -or $current.TargetName -ne $CredentialRecord.TargetName) {
+            Write-Host 'Shortcut assignment changed. Stop and reactivate global shortcuts.' -ForegroundColor Yellow
+            return
+        }
+        $stored = Get-PAStoredCredential -TargetName $current.TargetName
+        if ($null -eq $stored) {
+            Write-Host 'The stored password is missing. Edit the credential to restore it.' -ForegroundColor Red
+            return
+        }
         Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }
@@ -616,7 +644,8 @@ function Invoke-PACredentialHotkey {
         Write-Host ("Password input failed for {0}. Reason: {1}" -f $CredentialRecord.Name, $_.Exception.Message) -ForegroundColor Red
     }
     finally {
-        $stored.Password.Dispose()
+        if ($null -ne $lock) { $lock.Dispose() }
+        if ($null -ne $stored) { $stored.Password.Dispose() }
     }
 }
 
@@ -643,7 +672,8 @@ function Start-PAGlobalHotkeyMode {
     try {
         $terminalWindow = Get-PAActiveWindow
         foreach ($credential in $credentials) {
-            $definition = ConvertTo-PAHotkeyDefinition -Shortcut $credential.Shortcut
+            try { $definition = ConvertTo-PAHotkeyDefinition -Shortcut $credential.Shortcut }
+            catch { throw "Reconfigure the saved shortcut for '$($credential.Name)' using option 7." }
             $ids.Add($nextId)
             $modifiers.Add($definition.Modifiers)
             $virtualKeys.Add($definition.VirtualKey)
@@ -666,17 +696,14 @@ function Start-PAGlobalHotkeyMode {
             $hotkeyId = 0
 
             $targetWindow = [IntPtr]::Zero
-            while ($listener.TryDequeue([ref]$hotkeyId, [ref]$targetWindow)) {
-                $credential = $credentialLookup[$hotkeyId]
-                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow -ExpectedWindow $targetWindow
+            if ($script:PAActionCancelled -or (Test-PAHotkeyStop)) {
+                $script:PAActionCancelled = $true
+                break
             }
 
-            if ([Console]::KeyAvailable) {
-                $keyInfo = [Console]::ReadKey($true)
-                if ($keyInfo.Key -eq [ConsoleKey]::Escape) {
-                    $script:PAActionCancelled = $true
-                    break
-                }
+            if ($listener.TryDequeue([ref]$hotkeyId, [ref]$targetWindow)) {
+                $credential = $credentialLookup[$hotkeyId]
+                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow -ExpectedWindow $targetWindow
             }
 
             Start-Sleep -Milliseconds 40
@@ -741,6 +768,29 @@ function Install-PAPasswordAssistant {
     }
 }
 
+function Show-PAInstallationStatus {
+    [CmdletBinding()]
+    param()
+    $root = (Get-Item $PSScriptRoot).Parent.Parent.Parent.FullName
+    Write-Host "PowerShell $($PSVersionTable.PSVersion)"
+    Write-Host "Application folder: $root"
+    $version = 'unavailable'
+    if ((Test-Path -LiteralPath (Join-Path $root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+        $commit = git -C $root rev-parse --short HEAD 2>$null
+        if ($LASTEXITCODE -eq 0) { $version = $commit }
+    }
+    Write-Host "Application commit: $version"
+    $status = @(Get-PAMetadataStatus)
+    $status | Format-Table -AutoSize | Out-Host
+    if ($status[1].State -eq 'Valid') {
+        $answer = Read-Host 'Restore the previous index? This replaces metadata only, including shortcut assignments. Type RESTORE to confirm'
+        if ($answer -ceq 'RESTORE') {
+            Restore-PAMetadataBackup -Confirm:$false
+            Write-Host 'Metadata index restored. Passwords are stored separately in Windows Credential Manager.'
+        }
+    }
+}
+
 function Invoke-PATerminalMenu {
     [CmdletBinding()]
     param()
@@ -760,6 +810,7 @@ function Invoke-PATerminalMenu {
         Write-Host '  7. Configure a global shortcut'
         Write-Host '  8. Activate global shortcuts'
         Write-Host '  9. Install or reinstall PasswordAssistant'
+        Write-Host ' 10. Diagnostics and index recovery'
         Write-Host '  0. Exit'
         Write-Host ''
 
@@ -769,7 +820,7 @@ function Invoke-PATerminalMenu {
             return
         }
 
-        if ($choice -notin @('1', '2', '3', '4', '5', '6', '7', '8', '9')) {
+        if ($choice -notin @('1', '2', '3', '4', '5', '6', '7', '8', '9', '10')) {
             Write-Host 'Invalid option.' -ForegroundColor Yellow
             Start-Sleep -Milliseconds 800
             continue
@@ -778,16 +829,25 @@ function Invoke-PATerminalMenu {
         $script:PAActionCancelled = $false
 
         do {
-            switch ($choice) {
-                '1' { Show-PACredentialList }
-                '2' { Add-PACredentialFromMenu }
-                '3' { Update-PACredentialFromMenu }
-                '4' { Remove-PACredentialFromMenu }
-                '5' { Search-PACredentialFromMenu }
-                '6' { Send-PACredentialFromMenu }
-                '7' { Set-PACredentialShortcutFromMenu }
-                '8' { Start-PAGlobalHotkeyMode }
-                '9' { Install-PAPasswordAssistant }
+            try {
+                switch ($choice) {
+                    '1' { Show-PACredentialList }
+                    '2' { Add-PACredentialFromMenu }
+                    '3' { Update-PACredentialFromMenu }
+                    '4' { Remove-PACredentialFromMenu }
+                    '5' { Search-PACredentialFromMenu }
+                    '6' { Send-PACredentialFromMenu }
+                    '7' { Set-PACredentialShortcutFromMenu }
+                    '8' { Start-PAGlobalHotkeyMode }
+                    '9' { Install-PAPasswordAssistant }
+                    '10' { Show-PAInstallationStatus }
+                }
+            }
+            catch [IO.InvalidDataException] {
+                Write-Host $_.Exception.Message -ForegroundColor Red
+            }
+            catch {
+                Write-Host 'The action failed. Check the installation and metadata in Diagnostics.' -ForegroundColor Red
             }
 
             if ($script:PAActionCancelled) {
@@ -799,9 +859,8 @@ function Invoke-PATerminalMenu {
                 continue MenuLoop
             }
 
+            Write-Host 'Press Enter to repeat this action or Esc to return to the menu.' -ForegroundColor Yellow
             do {
-                Write-Host ''
-                Write-Host 'Press Enter to continue or Esc to cancel.' -ForegroundColor Yellow
                 $continuationKey = Read-PAConsoleKey
             }
             while (

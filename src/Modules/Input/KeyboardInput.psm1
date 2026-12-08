@@ -11,8 +11,13 @@ using System.Threading;
 
 namespace PasswordAssistant.Input
 {
-    // Only fixed, non-secret messages from the focus checks are displayed by the menu.
-    public sealed class PasswordFocusException : InvalidOperationException
+    // These messages are safe to display during password entry.
+    public class PasswordInputException : InvalidOperationException
+    {
+        public PasswordInputException(string message) : base(message) {}
+    }
+
+    public sealed class PasswordFocusException : PasswordInputException
     {
         public PasswordFocusException(string message) : base(message) {}
     }
@@ -123,6 +128,9 @@ namespace PasswordAssistant.Input
             IntPtr keyboardLayout,
             bool capsLockEnabled)
         {
+            if (Char.IsControl(character))
+                throw new PasswordInputException("Passwords containing control characters cannot be typed safely.");
+
             Int16 mapping = VkKeyScanEx(character, keyboardLayout);
 
             if (mapping == -1)
@@ -179,7 +187,8 @@ namespace PasswordAssistant.Input
             {
                 VirtualKeyShift,
                 VirtualKeyControl,
-                VirtualKeyMenu
+                VirtualKeyMenu,
+                0x5B, 0x5C // Windows keys
             };
 
             try
@@ -248,9 +257,16 @@ namespace PasswordAssistant.Input
                 inputs,
                 Marshal.SizeOf(typeof(NativeInput)));
 
+            CheckInputResult(sent, (UInt32)inputCount, Marshal.GetLastWin32Error());
+        }
+
+        public static void CheckInputResult(UInt32 sent, UInt32 inputCount, Int32 errorCode)
+        {
+            if (sent > 0 && sent < inputCount)
+                throw new PasswordInputException("Some input was sent. Check and clear the target field before retrying.");
+
             if (sent != inputCount)
             {
-                Int32 errorCode = Marshal.GetLastWin32Error();
                 throw new Win32Exception(
                     errorCode,
                     "Windows did not accept the complete keyboard input sequence. Check the target application's security level and input restrictions.");

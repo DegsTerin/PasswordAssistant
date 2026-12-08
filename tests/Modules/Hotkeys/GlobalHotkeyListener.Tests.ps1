@@ -18,3 +18,17 @@ Describe 'Global hotkey listener' {
             Should -Not -BeNullOrEmpty
     }
 }
+
+Describe 'Windows shortcut registration lifecycle' -Skip:(-not $IsWindows) {
+    It 'reports a conflicting registration and permits reuse after disposal' {
+        # F23 avoids the combinations offered in the interactive menu.
+        $registration = @{ Ids = @(1); Modifiers = @(7); VirtualKeys = @(0x86); Confirm = $false }
+        $first = Start-PAGlobalHotkeyListener @registration
+        try {
+            { Start-PAGlobalHotkeyListener @registration } | Should -Throw '*F23*'
+        }
+        finally { $first.Dispose() }
+        $second = Start-PAGlobalHotkeyListener @registration
+        $second.Dispose()
+    }
+}

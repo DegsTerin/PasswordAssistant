@@ -15,7 +15,7 @@ function New-PACredential {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
+        [ValidateNotNullOrWhiteSpace()]
         [ValidateLength(1, 80)]
         [string] $Name,
 
@@ -24,6 +24,7 @@ function New-PACredential {
 
         [Parameter(Mandatory)]
         [ValidateNotNull()]
+        [ValidateScript({ $_.Length -ge 1 -and $_.Length -le 1280 }, ErrorMessage = 'Use a password of 1 to 1280 UTF-16 code units.')]
         [System.Security.SecureString] $Password,
 
         [AllowEmptyString()]
@@ -37,7 +38,7 @@ function New-PACredential {
             Set-PAStoredCredential -TargetName $targetName -UserName $UserName -Password $Password -Confirm:$false
 
             try {
-                Add-PACredentialRecord -Name $Name -Category $Category -TargetName $targetName -Confirm:$false
+                Add-PACredentialRecord -WriteLock $lock -Name $Name -Category $Category -TargetName $targetName -Confirm:$false
             }
             catch {
                 Remove-PAStoredCredential -TargetName $targetName -Confirm:$false -ErrorAction SilentlyContinue
@@ -57,17 +58,21 @@ function Set-PACredential {
         [guid] $Id,
 
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
+        [ValidateNotNullOrWhiteSpace()]
         [ValidateLength(1, 80)]
         [string] $Name,
 
         [ValidateLength(0, 60)]
         [string] $Category = '',
 
+        [ValidateScript({ $_.Length -ge 1 -and $_.Length -le 1280 }, ErrorMessage = 'Use a password of 1 to 1280 UTF-16 code units.')]
         [System.Security.SecureString] $Password,
 
         [AllowEmptyString()]
-        [string] $UserName
+        [string] $UserName,
+
+        [AllowEmptyString()]
+        [string] $ExpectedRevision
     )
 
     if ([string]::IsNullOrWhiteSpace($Name)) {
@@ -84,14 +89,17 @@ function Set-PACredential {
         if ($null -eq $metadata) {
             throw 'The selected credential does not exist.'
         }
+        if ($PSBoundParameters.ContainsKey('ExpectedRevision') -and $metadata.Revision -ne $ExpectedRevision) {
+            throw [System.Data.DBConcurrencyException]::new('The credential changed in another session. Reopen it before editing.')
+        }
         if ($records | Where-Object { $_.Id -ne $metadata.Id -and $_.Name -eq $Name.Trim() }) {
-            throw 'A credential with this name already exists.'
+            throw [System.Data.DuplicateNameException]::new('A credential with this name already exists.')
         }
 
         $updateUserName = $PSBoundParameters.ContainsKey('UserName')
         $updatePassword = $PSBoundParameters.ContainsKey('Password')
         if (-not ($updateUserName -or $updatePassword)) {
-            return Update-PACredentialRecord -Id $Id -Name $Name -Category $Category -Confirm:$false
+            return Update-PACredentialRecord -WriteLock $lock -Id $Id -Name $Name -Category $Category -Confirm:$false
         }
 
         $existing = Get-PAStoredCredential -TargetName $metadata.TargetName
@@ -106,7 +114,7 @@ function Set-PACredential {
             $passwordToStore = if ($updatePassword) { $Password } else { $existing.Password }
             Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $passwordToStore -Confirm:$false -ErrorAction Stop
             try {
-                Update-PACredentialRecord -Id $Id -Name $Name -Category $Category -Confirm:$false -ErrorAction Stop
+                Update-PACredentialRecord -WriteLock $lock -Id $Id -Name $Name -Category $Category -Confirm:$false -ErrorAction Stop
             }
             catch {
                 try {
@@ -134,15 +142,13 @@ function Restore-PACredential {
         [guid] $Id,
 
         [Parameter(Mandatory)]
+        [ValidateScript({ $_.Length -ge 1 -and $_.Length -le 1280 }, ErrorMessage = 'Use a password of 1 to 1280 UTF-16 code units.')]
         [System.Security.SecureString] $Password,
 
         [AllowEmptyString()]
         [string] $UserName = ''
     )
 
-    if ($Password.Length -eq 0) {
-        throw 'A replacement password is required.'
-    }
     if (-not $PSCmdlet.ShouldProcess($Id, 'Restore missing stored password')) {
         return
     }
@@ -173,21 +179,35 @@ function Remove-PACredential {
         [guid] $Id
     )
 
-    $metadata = Get-PACredentialRecord | Where-Object { $_.Id -eq $Id.ToString() } | Select-Object -First 1
-
-    if ($null -eq $metadata) {
-        return $false
-    }
-
-    if ($PSCmdlet.ShouldProcess($metadata.Name, 'Delete credential and stored password')) {
-        $lock = Open-PACredentialWriteLock
+    if (-not $PSCmdlet.ShouldProcess($Id, 'Delete credential and stored password')) { return $false }
+    $lock = Open-PACredentialWriteLock
+    $stored = $null
+    try {
+        $metadata = Get-PACredentialRecord | Where-Object Id -eq $Id.ToString() | Select-Object -First 1
+        if ($null -eq $metadata) { return $false }
+        $stored = Get-PAStoredCredential -TargetName $metadata.TargetName -ErrorAction Stop
+        $deleted = Remove-PAStoredCredential -TargetName $metadata.TargetName -Confirm:$false -ErrorAction Stop
         try {
-            $null = Remove-PAStoredCredential -TargetName $metadata.TargetName -Confirm:$false
-            Remove-PACredentialRecord -Id $Id -Confirm:$false
+            if (-not (Remove-PACredentialRecord -WriteLock $lock -Id $Id -Confirm:$false -ErrorAction Stop)) {
+                throw 'The credential index changed during deletion.'
+            }
+            return $true
         }
-        finally {
-            $lock.Dispose()
+        catch {
+            if ($deleted -and $null -ne $stored) {
+                try {
+                    Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $stored.UserName -Password $stored.Password -Confirm:$false -ErrorAction Stop
+                }
+                catch {
+                    throw [InvalidOperationException]::new('Deletion failed and the previous vault entry could not be restored. Check the credential before use.')
+                }
+            }
+            throw
         }
+    }
+    finally {
+        if ($null -ne $stored) { $stored.Password.Dispose() }
+        $lock.Dispose()
     }
 }
 

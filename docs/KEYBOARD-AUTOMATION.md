@@ -6,9 +6,9 @@ The manual terminal workflow (option 6) allows the user to select a credential a
 
 The application then:
 
-1. Records the terminal window and retrieves the password from Windows Credential Manager as a SecureString.
+1. Records the terminal window.
 2. Asks the user to press Enter in the terminal and then switch to the intended password field.
-3. Waits for a three-second countdown.
+3. Waits for the three-second countdown, then retrieves the password as a SecureString.
 4. Captures the foreground window and its active keyboard layout.
 5. Cancels if the original terminal window is active, including another tab in that window, or if the foreground window belongs to the PasswordAssistant process.
 6. Maps each password character to a virtual key and the required modifier keys for the target keyboard layout.
@@ -25,7 +25,7 @@ Password characters must be directly available through the keyboard layout activ
 
 If a character cannot be mapped by that layout, the application cancels before sending any part of the password. It does not fall back to Unicode packet input because that input method is not handled consistently by console applications and terminal sessions.
 
-The application also accounts for Caps Lock when mapping letters. Release Ctrl, Alt, and Shift before the countdown finishes. The application stops if a modifier key is still held when input begins.
+The application also accounts for Caps Lock when mapping letters. Release the Windows keys, Ctrl, Alt, and Shift before the countdown finishes. The application stops if a modifier key is still held when input begins.
 
 ## Windows API
 
@@ -87,3 +87,9 @@ Avoid common system and application shortcuts, including:
 PasswordAssistant registers its global shortcuts on the Windows computer where it runs. When you use SSH to access a Linux system, the shortcut is still handled by the local Windows system. The Linux system's desktop shortcuts do not register the PasswordAssistant hotkey, but shortcuts that are handled by the local Windows system or the active terminal application can still conflict.
 
 If a combination is already registered by Windows or another application, registration may fail or the other application may receive the shortcut. Choose another combination in that case.
+
+## Global shortcut changes and partial input
+
+Activations queued for more than a second expire. The application checks for Escape between activations and after key release. It revalidates the saved assignment before reading the password. Reactivate shortcuts after changing an assignment in another session.
+
+Control characters cannot be entered through keyboard automation. If Windows accepts only part of a sequence, check and clear the destination field before retrying. Use the interactive qualification steps in the [testing guide](../tests/README.md) for each keyboard layout.

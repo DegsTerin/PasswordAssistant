@@ -10,7 +10,7 @@ PasswordAssistant provides a terminal-based interface for managing credentials a
 
 ## Project status
 
-The project is under active development. Current implementations include credential storage, terminal-based credential management, numbered credential selection, password input, and global shortcut mode. Windows runtime validation remains outstanding.
+The project is under active development. Current implementations include credential storage, terminal-based credential management, numbered credential selection, password input, and global shortcut mode. Windows CI exercises the native credential and shortcut integrations. Desktop focus and physical keyboard layouts also require interactive qualification.
 
 ## Requirements
 
@@ -55,7 +55,7 @@ The installer clones the `main` branch into:
 
 It then configures the `pwa` command in the current user's PowerShell profile. It does not install PowerShell or Git. It does not change the machine-wide PATH, change the execution policy permanently, or require administrator privileges.
 
-If the installation directory already contains this repository, the installer updates the existing clean `main` branch with a fast-forward-only pull before configuring the command. It checks the remote, branch, and working-tree status first. If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
+If the installation directory already contains this repository, the installer updates the existing clean `main` branch with a verified fast-forward to the fetched commit before configuring the command. It checks the remote, branch, and working-tree status first. If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
 After an update, select **0. Exit** and run `pwa` again in the same terminal. Each invocation starts a fresh PowerShell process in that terminal. When first installing this launcher, upgrading from the older launcher or changing the installation folder, run `. $PROFILE` once at the PowerShell prompt to load the new command.
 
@@ -97,11 +97,11 @@ The setup applies only to the current user. It does not install the application,
 
 If PasswordAssistant is already running, select **9. Install PasswordAssistant** from the terminal menu. The application explains what the installer will do and asks for confirmation before it starts.
 
-The installer checks for PowerShell 7.4 or later and Git. It clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not exist. If the destination already contains this repository, it checks the remote, branch, and working-tree status, then updates the clean `main` branch with a fast-forward-only pull.
+The installer checks for PowerShell 7.4 or later and Git. It clones the `main` branch into `%LOCALAPPDATA%\\Programs\\PasswordAssistant` if the destination does not exist. If the destination already contains this repository, it checks the remote, branch, and working-tree status, then updates the clean `main` branch with a verified fast-forward to the fetched commit.
 
 If local changes are present, or the directory belongs to another repository, the installer stops without overwriting files. It does not delete or recreate the installation directory.
 
-Administrator privileges are not required. The installer does not install PowerShell or Git. When setup succeeds, the installer displays the installed folder and Git commit. Exit the application and run `pwa` again.
+Administrator privileges are not required. The installer preserves local commits ahead of or divergent from the published main. When setup succeeds, the installer displays the installed folder and Git commit. Exit the application and run `pwa` again.
 
 ### Launch method summary
 
@@ -123,6 +123,10 @@ pwsh -NoProfile -File ./src/PasswordAssistant.ps1
 ## Credential selection
 
 Credential lists display a sequential number and the full credential ID. Use the number when prompted to select a credential. Press `Escape` to cancel. After each menu action, press Enter to repeat that action or Escape to return to the main menu. The credential ID remains available for diagnostics and internal operations.
+
+Option **5** searches names and categories literally, including brackets and punctuation. Select a filtered result by its displayed number, then choose to type its password or edit that record. When editing, Enter keeps the current field and `/clear` removes an optional value.
+
+Option **10. Diagnostics and index recovery** shows the running folder, commit, shell version and index health. It offers explicit restoration of the previous validated metadata index. Vault passwords are managed separately. See the [installation, recovery and removal guide](docs/INSTALLATION.md).
 
 ## Global shortcuts
 
