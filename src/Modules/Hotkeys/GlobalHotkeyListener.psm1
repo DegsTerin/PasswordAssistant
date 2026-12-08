@@ -112,7 +112,7 @@ namespace PasswordAssistant.Hotkeys
                         continue;
                     }
                     if (message.Message == QuitMessage) break;
-                    if (message.Message == HotkeyMessage)
+                    if (message.Message == HotkeyMessage && !HasExpired(message.Time))
                     {
                         var window = GetForegroundWindow();
                         _events.Enqueue((unchecked((Int32)message.WParam.ToUInt32()), window, _readTab?.Invoke(window), message.Time));
@@ -129,6 +129,11 @@ namespace PasswordAssistant.Hotkeys
                     UnregisterHotKey(IntPtr.Zero, id);
                 _ready.Set();
             }
+        }
+
+        private static bool HasExpired(UInt32 time)
+        {
+            return unchecked((UInt32)Environment.TickCount - time) > 1000;
         }
 
         public bool TryDequeue(out Int32 id)
@@ -148,7 +153,7 @@ namespace PasswordAssistant.Hotkeys
                 throw new InvalidOperationException("The shortcut listener stopped. Activate shortcuts again.");
             while (_events.TryDequeue(out var activation))
             {
-                if (unchecked((UInt32)Environment.TickCount - activation.Time) > 1000) continue;
+                if (HasExpired(activation.Time)) continue;
                 tab = activation.Tab;
                 id = activation.Id;
                 window = activation.Window;
@@ -165,11 +170,10 @@ namespace PasswordAssistant.Hotkeys
             if (_disposed)
                 return;
 
-            _disposed = true;
-
             _stop.Set();
             if (!_thread.Join(3000))
                 throw new TimeoutException("The shortcut listener did not stop in time.");
+            _disposed = true;
             _events.Clear();
             _stop.Dispose();
             _ready.Dispose();

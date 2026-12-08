@@ -43,7 +43,7 @@ if errorlevel 1 (
 rem Read the bundled worker into a temporary file before the installed copy is updated.
 set "PA_INSTALL_SOURCE=%~f0"
 (
-    "%POWERSHELL_EXE%" -NoLogo -NoProfile -Command "$ErrorActionPreference = 'Stop'; $lines = [IO.File]::ReadAllLines($env:PA_INSTALL_SOURCE); $start = [Array]::IndexOf($lines,'#requires -Version 7.4'); if ($start -lt 0) { throw 'Incomplete installer.' }; $dir = [IO.Directory]::CreateTempSubdirectory('PasswordAssistant-'); $file = Join-Path $dir.FullName 'worker.ps1'; try { [IO.File]::WriteAllLines($file,$lines[$start..($lines.Length-1)]); & $file } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 } finally { [IO.File]::Delete($file); $dir.Delete() }; exit 0"
+    "%POWERSHELL_EXE%" -NoLogo -NoProfile -Command "$ErrorActionPreference = 'Stop'; $lines = [IO.File]::ReadAllLines($env:PA_INSTALL_SOURCE); $start = [Array]::IndexOf($lines,'#requires -Version 7.4'); if ($start -lt 0) { throw 'Incomplete installer.' }; $dir = [IO.Directory]::CreateTempSubdirectory('PasswordAssistant-'); $file = Join-Path $dir.FullName 'worker.ps1'; try { [IO.File]::WriteAllLines($file,$lines[$start..($lines.Length-1)]); & $file } catch [System.Management.Automation.PSSecurityException] { [Console]::Error.WriteLine('PowerShell policy blocked the installer script. Use an installation method approved for this computer.'); exit 1 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 } finally { [IO.File]::Delete($file); $dir.Delete() }; exit 0"
     if errorlevel 1 (
         echo Installation did not complete.
         pause

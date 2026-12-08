@@ -126,7 +126,7 @@ Credential lists display a sequential number and the full credential ID. Use the
 
 Option **5** searches names and categories literally, including brackets and punctuation. Select a filtered result by its displayed number, then choose to type its password or edit that record. When editing, Enter keeps the current field and `/clear` removes an optional value.
 
-Option **10. Diagnostics and index recovery** shows the running folder, commit, shell version and index health. It offers explicit restoration of the previous validated metadata index. Vault passwords are managed separately. See the [installation, recovery and removal guide](docs/INSTALLATION.md).
+Option **10. Diagnostics and index recovery** shows the running folder, commit, shell version and index health. It shows the recovery preview and offers undo when replacing a valid index. Type TEST to check a destination with sample text or VAULT to compare entry counts. Vault passwords are managed separately. See the [installation, recovery and removal guide](docs/INSTALLATION.md).
 
 ## Global shortcuts
 

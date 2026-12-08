@@ -124,6 +124,18 @@ Describe 'Standalone installer' {
         [IO.File]::ReadAllText($PROFILE) | Should -Not -Match 'function pwa'
     }
 
+    It 'reports an execution policy that blocks the worker' -Skip:(-not $IsWindows) {
+        $originalPolicy = $env:PSExecutionPolicyPreference
+        try {
+            $env:PSExecutionPolicyPreference = 'Restricted'
+            $result = Invoke-TestInstaller $sourceInstaller
+        }
+        finally { $env:PSExecutionPolicyPreference = $originalPolicy }
+        $result.Code | Should -Not -Be 0
+        $result.Text | Should -Match 'policy blocked'
+        Test-Path -LiteralPath $installed | Should -BeFalse
+    }
+
     It 'reports a failed setup and allows a clean retry' {
         Set-Content -LiteralPath $config -Value 'exit 9'
         $null = Invoke-TestGit $origin.FullName @('commit','-am','Simulate configuration error')

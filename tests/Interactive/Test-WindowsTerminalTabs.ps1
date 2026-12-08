@@ -63,6 +63,13 @@ try {
             Wait-FixtureFile 'Target.ready'
             $destination = Get-PAActiveWindow
             if (($destination -ne $window) -ne $SecondWindow.IsPresent) { throw 'Unexpected destination window.' }
+            # The marker is written to the assistant console while the target is
+            # in front. A new activation must not mistake the target for its origin.
+            try {
+                $null = Get-PATerminalTabReader -Window $destination
+                throw 'An unverified terminal origin was accepted.'
+            }
+            catch [PasswordAssistant.Input.PasswordFocusException] { }
             if (-not $reader.Invoke($destination)) { throw 'The sibling tab did not expose a focused terminal pane.' }
             [IO.File]::WriteAllText("$State/Target.verified", 'verified')
             $deadline = [datetime]::UtcNow.AddSeconds(10)

@@ -431,6 +431,25 @@ Describe 'Credential recovery and manual input' {
         }
     }
 
+    It 'binds the destination before a slow vault read can change the foreground' {
+        InModuleScope TerminalMenu {
+            $script:fixtureWindow = [IntPtr]42
+            Mock Get-PAActiveWindow { $script:fixtureWindow }
+            Mock Get-PATerminalTabReader {}
+            Mock Read-Host {}
+            Mock Start-Sleep { $script:fixtureWindow = [IntPtr]100 }
+            Mock Get-PAStoredCredential {
+                $script:fixtureWindow = [IntPtr]101
+                [pscustomobject]@{ Password = [Security.SecureString]::new() }
+            }
+            Mock Send-PAPassword {}
+            Send-PACredentialFromMenu
+            Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter {
+                $TerminalWindow -eq [IntPtr]42 -and $ExpectedWindow -eq [IntPtr]100
+            }
+        }
+    }
+
     It 'passes the terminal window captured before the countdown to the input guard' {
         InModuleScope TerminalMenu {
             Mock Get-PAStoredCredential { [pscustomobject]@{ Password = [System.Security.SecureString]::new() } }
