@@ -75,7 +75,13 @@ namespace PasswordAssistant.Input
             {
                 var root = AutomationElement.FromHandle(host);
                 foreach (AutomationElement tab in root.FindAll(TreeScope.Descendants, TabItem))
-                    if (string.Join(".", tab.GetRuntimeId()) == origin) return "external-window";
+                    if (string.Join(".", tab.GetRuntimeId()) == origin)
+                    {
+                        var destination = AutomationElement.FromHandle(candidate);
+                        if (destination.Current.ClassName == "CASCADIA_HOSTING_WINDOW_CLASS")
+                            return Snapshot(candidate, null, null, out _);
+                        return GetForegroundWindow() == candidate ? "external-window" : null;
+                    }
             }
             catch (Exception) { }
             return null;

@@ -57,6 +57,7 @@ jobs:
           $terminal = Get-ChildItem $folder -Recurse -Filter WindowsTerminal.exe | Select-Object -First 1
           New-Item (Join-Path $terminal.DirectoryName '.portable') -ItemType File -Force | Out-Null
           ./tests/Interactive/Test-WindowsTerminalTabs.ps1 -TerminalExe $terminal.FullName
+          ./tests/Interactive/Test-WindowsTerminalTabs.ps1 -TerminalExe $terminal.FullName -SecondWindow
       - name: Analyse source and tools
         if: always()
         shell: pwsh
@@ -69,4 +70,4 @@ jobs:
         with:
           name: pester-${{ matrix.shell }}
           path: testResults.xml
-          if-no-files-found: warn
+          if-no-files-found: error

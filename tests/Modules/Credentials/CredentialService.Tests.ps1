@@ -137,6 +137,24 @@ Describe 'Credential edits and recovery' {
         }
     }
 
+    It 'refuses stale deletions before reading the vault' {
+        InModuleScope CredentialService {
+            $null = Set-PACredential -Id $entry.Id -Name 'Renamed'
+            Mock Get-PAStoredCredential { throw 'Unexpected vault read' }
+            { Remove-PACredential -Id $entry.Id -ExpectedRevision $entry.Revision -Confirm:$false } | Should -Throw '*changed*'
+            Should -Invoke Get-PAStoredCredential -Times 0
+            (Get-PACredentialRecord).Name | Should -Be 'Renamed'
+        }
+    }
+
+    It 'reports an unsuccessful cleanup after an index creation error' {
+        InModuleScope CredentialService {
+            Mock Add-PACredentialRecord { throw 'Fixture write failure' }
+            Mock Remove-PAStoredCredential { $false }
+            { New-PACredential -Name 'New' -Password $replacement } | Should -Throw '*vault cleanup was not confirmed*'
+        }
+    }
+
     It 'compensates a vault deletion when the index cannot be written' {
         InModuleScope CredentialService {
             Mock Get-PAStoredCredential { [pscustomobject]@{ UserName = 'previous'; Password = $replacement.Copy() } }

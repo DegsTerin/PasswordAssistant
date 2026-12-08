@@ -193,6 +193,7 @@ function Add-PACredentialFromMenu {
         Write-Host 'Credential added successfully.' -ForegroundColor Green
     }
     catch {
+        if ($_.Exception -is [System.InvalidOperationException]) { Write-Host $_.Exception.Message -ForegroundColor Red; return }
         Write-Host 'The credential could not be added. Check the input and Windows Credential Manager.' -ForegroundColor Red
     }
     finally {
@@ -308,11 +309,12 @@ function Remove-PACredentialFromMenu {
     }
 
     try {
-        if (Remove-PACredential -Id $id -Confirm:$false) {
+        if (Remove-PACredential -Id $id -ExpectedRevision $selected.Revision -Confirm:$false) {
             Write-Host 'Credential deleted.' -ForegroundColor Green
         }
         else { Write-Host 'This credential is already absent.' -ForegroundColor Yellow }
     }
+    catch [System.Data.DBConcurrencyException] { Write-Host $_.Exception.Message -ForegroundColor Yellow }
     catch [InvalidOperationException] {
         Write-Host 'Deletion failed. Verify the vault entry and metadata before retrying.' -ForegroundColor Red
     }
@@ -378,13 +380,18 @@ function Send-PACredentialFromMenu {
             throw [PasswordAssistant.Input.PasswordFocusException]::new('The active window changed before the countdown started. Try again and press Enter in the terminal.')
         }
         Start-Sleep -Seconds 3
+        $destination = Get-PAActiveWindow
+        $pane = if ($null -ne $tabReader) { $tabReader.Invoke($destination) }
+        if ($null -ne $tabReader -and -not $pane) {
+            throw [PasswordAssistant.Input.PasswordFocusException]::new('Focus a password field in a different terminal tab or application.')
+        }
         $stored = Get-PAStoredCredential -TargetName $selected.TargetName
         if ($null -eq $stored) {
             Write-Host 'The stored password is missing. Re-enter the password by editing this credential.' -ForegroundColor Red
             return
         }
 
-        Send-PAPassword -Password $stored.Password -TerminalWindow $terminalWindow -TabReader $tabReader
+        Send-PAPassword -Password $stored.Password -TerminalWindow $terminalWindow -TabReader $tabReader -ExpectedWindow $destination -ExpectedTab $pane
         Write-Host 'Password input completed.' -ForegroundColor Green
     }
     catch [PasswordAssistant.Input.PasswordInputException] {
@@ -395,62 +402,6 @@ function Send-PACredentialFromMenu {
     }
     finally {
         if ($null -ne $stored) { $stored.Password.Dispose() }
-    }
-}
-
-function ConvertTo-PAHotkeyDefinition {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string] $Shortcut
-    )
-
-    $parts = @($Shortcut -split '\+' | ForEach-Object { $_.Trim() })
-    if ($parts.Count -lt 2 -or $parts -contains '') {
-        throw 'Use a shortcut such as Ctrl+Alt+Shift+F1.'
-    }
-
-    [uint32]$modifiers = 0
-    $keyParts = @()
-
-    foreach ($part in $parts) {
-        switch -Regex ($part.ToLowerInvariant()) {
-            '^(ctrl|control)$' { $modifiers = $modifiers -bor 0x0002; continue }
-            '^alt$'            { $modifiers = $modifiers -bor 0x0001; continue }
-            '^shift$'          { $modifiers = $modifiers -bor 0x0004; continue }
-            '^(win|windows)$'  { $modifiers = $modifiers -bor 0x0008; continue }
-            default            { $keyParts += $part }
-        }
-    }
-
-    if ($modifiers -ne 7 -or $keyParts.Count -ne 1) {
-        throw 'A shortcut must contain Ctrl+Alt+Shift and exactly one supported key.'
-    }
-
-    $key = $keyParts[0].ToUpperInvariant()
-    [uint32]$virtualKey = 0
-
-    if ($key -match '^[A-Z0-9]$') {
-        $virtualKey = [uint32][char]$key[0]
-    }
-    elseif ($key -match '^F([1-9]|1[0-2])$') {
-        $virtualKey = [uint32](0x70 + [int]$Matches[1] - 1)
-    }
-    else {
-        throw 'Supported keys are A-Z, 0-9, and F1-F12.'
-    }
-
-    $canonicalModifiers = [System.Collections.Generic.List[string]]::new()
-    if (($modifiers -band 0x0002) -ne 0) { $canonicalModifiers.Add('Ctrl') }
-    if (($modifiers -band 0x0001) -ne 0) { $canonicalModifiers.Add('Alt') }
-    if (($modifiers -band 0x0004) -ne 0) { $canonicalModifiers.Add('Shift') }
-    if (($modifiers -band 0x0008) -ne 0) { $canonicalModifiers.Add('Win') }
-
-    [pscustomobject]@{
-        Canonical  = (($canonicalModifiers.ToArray() + $key) -join '+')
-        Modifiers  = $modifiers
-        VirtualKey = $virtualKey
     }
 }
 
@@ -487,8 +438,8 @@ function ConvertFrom-PAConsoleKeyInfo {
     if ($keyName -match '^D([0-9])$') {
         $keyName = $Matches[1]
     }
-    elseif ($keyName -notmatch '^[A-Z]$|^F([1-9]|1[0-2])$') {
-        throw 'Supported shortcut keys are A-Z, 0-9, and F1-F12.'
+    elseif ($keyName -notmatch '^[A-Z]$|^F([1-9]|1[01])$') {
+        throw 'Supported shortcut keys are A-Z, 0-9, and F1-F11.'
     }
 
     $modifiers = [System.Collections.Generic.List[string]]::new()
@@ -523,7 +474,7 @@ function Read-PAHotkeyFromKeyboard {
     param()
 
     Write-Host 'Press the shortcut combination now.' -ForegroundColor Yellow
-    Write-Host 'Use Ctrl+Alt+Shift with A-Z, 0-9, or F1-F12.'
+    Write-Host 'Use Ctrl+Alt+Shift with A-Z, 0-9, or F1-F11.'
     Write-Host 'Press Backspace to remove the current shortcut, or Escape to cancel.'
     Write-Host ''
 
@@ -779,24 +730,35 @@ function Install-PAPasswordAssistant {
     }
 }
 
+function Get-PAWorkingRevision {
+    $root = (Get-Item $PSScriptRoot).Parent.Parent.Parent.FullName
+    if ((Test-Path -LiteralPath (Join-Path $root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+        $commit = git -C $root rev-parse --short HEAD 2>$null
+        if ($LASTEXITCODE -eq 0) { return $commit }
+    }
+    return 'unavailable'
+}
+
+$script:PALoadedRevision = Get-PAWorkingRevision
+
 function Show-PAInstallationStatus {
     [CmdletBinding()]
     param()
     $root = (Get-Item $PSScriptRoot).Parent.Parent.Parent.FullName
     Write-Host "PowerShell $($PSVersionTable.PSVersion)"
     Write-Host "Application folder: $root"
-    $version = 'unavailable'
-    if ((Test-Path -LiteralPath (Join-Path $root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
-        $commit = git -C $root rev-parse --short HEAD 2>$null
-        if ($LASTEXITCODE -eq 0) { $version = $commit }
-    }
-    Write-Host "Application commit: $version"
-    $status = @(Get-PAMetadataStatus)
-    $status | Format-Table -AutoSize | Out-Host
+    Write-Host "Session commit: $script:PALoadedRevision"
+    $version = Get-PAWorkingRevision
+    Write-Host "Commit on disk: $version"
+    if ($script:PALoadedRevision -ne $version) { Write-Host 'Exit and run pwa again to load the updated files.' }
+    $lock = Open-PACredentialWriteLock
+    try { $status = @(Get-PAMetadataStatus) }
+    finally { $lock.Dispose() }
+    $status | Select-Object Path, State, Count, ShortcutIssue | Format-Table -AutoSize | Out-Host
     if ($status[1].State -eq 'Valid') {
-        $answer = Read-Host 'Restore the previous index? This replaces metadata only, including shortcut assignments. Type RESTORE to confirm'
+        $answer = Read-Host 'Restore the previous index? This replaces metadata and shortcut assignments. A valid current index becomes the backup for undo. Type RESTORE to confirm'
         if ($answer -ceq 'RESTORE') {
-            Restore-PAMetadataBackup -Confirm:$false
+            Restore-PAMetadataBackup -ExpectedCurrentHash $status[0].Hash -ExpectedBackupHash $status[1].Hash -Confirm:$false
             Write-Host 'Metadata index restored. Passwords are stored separately in Windows Credential Manager.'
         }
     }

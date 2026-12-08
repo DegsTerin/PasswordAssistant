@@ -41,6 +41,21 @@ Describe 'Profile launcher' {
         $result | Should -Not -Match 'function pwa'
     }
 
+    It 'preserves markers inside profile documentation' {
+        $setup = Join-Path $PSScriptRoot '../../tools/Configure-PasswordAssistant.ps1'
+        $project = New-Item -ItemType Directory -Path "$TestDrive/help/src" -Force
+        Set-Content -LiteralPath "$($project.FullName)/PasswordAssistant.ps1" -Value '# fixture'
+        $PROFILE = Join-Path $TestDrive 'help.ps1'
+        $example = @('$helpText = @"','# BEGIN PasswordAssistant command','example','# END PasswordAssistant command','"@') -join [Environment]::NewLine
+        [IO.File]::WriteAllText($PROFILE, $example)
+        & $setup -ProjectPath $project.Parent.FullName
+        . $PROFILE
+        $helpText | Should -Match 'example'
+        (Get-Command pwa).Definition | Should -Match 'help'
+        & $setup -ProjectPath $project.Parent.FullName -Remove
+        [IO.File]::ReadAllText($PROFILE).TrimEnd() | Should -BeExactly $example
+    }
+
     It 'rejects an incomplete managed block without changing the profile' {
         $setup = Join-Path $PSScriptRoot '../../tools/Configure-PasswordAssistant.ps1'
         $project = Join-Path $TestDrive 'incomplete'

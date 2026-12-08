@@ -81,6 +81,9 @@ namespace PasswordAssistant.Input
         [DllImport("kernel32.dll")]
         private static extern UInt32 GetCurrentProcessId();
 
+        [DllImport("kernel32.dll")]
+        public static extern IntPtr GetConsoleWindow();
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern UInt32 GetWindowThreadProcessId(IntPtr window, out UInt32 processId);
 
@@ -329,7 +332,7 @@ namespace PasswordAssistant.Input
 
             try
             {
-                passwordPointer = Marshal.SecureStringToGlobalAllocUnicode(password);
+                passwordPointer = Marshal.SecureStringToBSTR(password);
                 Int32 maximumInputCount = checked(password.Length * 8);
                 passwordInputs = new NativeInput[maximumInputCount];
 
@@ -348,6 +351,9 @@ namespace PasswordAssistant.Input
                     throw new PasswordFocusException("The target window changed before password input. Operation cancelled.");
 
                 if (readTab != null) CheckTab(expectedTab, readTab(targetWindow));
+                EnsureModifierKeysAreReleased();
+                if (GetForegroundWindow() != targetWindow)
+                    throw new PasswordFocusException("The target window changed before password input.");
                 SendOrThrow(passwordInputs, passwordInputCount);
 
                 if (GetForegroundWindow() != targetWindow || (readTab != null && readTab(targetWindow) != expectedTab))
@@ -356,7 +362,7 @@ namespace PasswordAssistant.Input
             finally
             {
                 if (passwordPointer != IntPtr.Zero)
-                    Marshal.ZeroFreeGlobalAllocUnicode(passwordPointer);
+                    Marshal.ZeroFreeBSTR(passwordPointer);
 
                 if (passwordInputs != null)
                     Array.Clear(passwordInputs, 0, passwordInputs.Length);
@@ -405,7 +411,8 @@ function Initialize-PAWindowsTerminalTabProvider {
 function Get-PATerminalTabReader {
     [CmdletBinding()]
     param([IntPtr] $Window)
-    if (-not $IsWindows -or -not $env:WT_SESSION) { return }
+    if (-not $IsWindows) { return }
+    if ($Window -ne [IntPtr]::Zero -and [PasswordAssistant.Input.KeyboardAutomation]::GetConsoleWindow() -eq $Window) { return }
     try {
         Initialize-PAWindowsTerminalTabProvider
         # Prove the selected tab belongs to our output stream, even if the user
@@ -422,7 +429,7 @@ function Get-PATerminalTabReader {
         finally { [Console]::Write("`r`e[2K") }
     }
     catch { Write-Verbose 'Windows Terminal tab identification is unavailable.' }
-    Write-Host 'Could not identify this Windows Terminal tab. Keep this tab focused and retry to enable same-window input.' -ForegroundColor Yellow
+    throw [PasswordAssistant.Input.PasswordFocusException]::new('Could not verify the assistant terminal. Keep its tab focused and try again.')
 }
 
 function Send-PAPassword {

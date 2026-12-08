@@ -41,7 +41,13 @@ function New-PACredential {
                 Add-PACredentialRecord -WriteLock $lock -Name $Name -Category $Category -TargetName $targetName -Confirm:$false
             }
             catch {
-                Remove-PAStoredCredential -TargetName $targetName -Confirm:$false -ErrorAction SilentlyContinue
+                try {
+                    $removed = Remove-PAStoredCredential -TargetName $targetName -Confirm:$false -ErrorAction Stop
+                    if (-not $removed) { throw 'Vault cleanup was not confirmed.' }
+                }
+                catch {
+                    throw [InvalidOperationException]::new('The index could not be saved and vault cleanup was not confirmed. An unlisted credential may remain.')
+                }
                 throw
             }
         }
@@ -92,7 +98,7 @@ function Set-PACredential {
         if ($PSBoundParameters.ContainsKey('ExpectedRevision') -and $metadata.Revision -ne $ExpectedRevision) {
             throw [System.Data.DBConcurrencyException]::new('The credential changed in another session. Reopen it before editing.')
         }
-        if ($records | Where-Object { $_.Id -ne $metadata.Id -and $_.Name -eq $Name.Trim() }) {
+        if ($records | Where-Object { $_.Id -ne $metadata.Id -and [StringComparer]::OrdinalIgnoreCase.Equals($_.Name.Trim(), $Name.Trim()) }) {
             throw [System.Data.DuplicateNameException]::new('A credential with this name already exists.')
         }
 
@@ -114,7 +120,7 @@ function Set-PACredential {
             $passwordToStore = if ($updatePassword) { $Password } else { $existing.Password }
             Set-PAStoredCredential -TargetName $metadata.TargetName -UserName $UserName -Password $passwordToStore -Confirm:$false -ErrorAction Stop
             try {
-                Update-PACredentialRecord -WriteLock $lock -Id $Id -Name $Name -Category $Category -Confirm:$false -ErrorAction Stop
+                Update-PACredentialRecord -VaultChanged -WriteLock $lock -Id $Id -Name $Name -Category $Category -Confirm:$false -ErrorAction Stop
             }
             catch {
                 try {
@@ -176,7 +182,8 @@ function Remove-PACredential {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
     param(
         [Parameter(Mandatory)]
-        [guid] $Id
+        [guid] $Id,
+        [AllowEmptyString()] [string] $ExpectedRevision
     )
 
     if (-not $PSCmdlet.ShouldProcess($Id, 'Delete credential and stored password')) { return $false }
@@ -185,6 +192,9 @@ function Remove-PACredential {
     try {
         $metadata = Get-PACredentialRecord | Where-Object Id -eq $Id.ToString() | Select-Object -First 1
         if ($null -eq $metadata) { return $false }
+        if ($PSBoundParameters.ContainsKey('ExpectedRevision') -and $metadata.Revision -ne $ExpectedRevision) {
+            throw [System.Data.DBConcurrencyException]::new('The credential changed. Review it again before deleting.')
+        }
         $stored = Get-PAStoredCredential -TargetName $metadata.TargetName -ErrorAction Stop
         $deleted = Remove-PAStoredCredential -TargetName $metadata.TargetName -Confirm:$false -ErrorAction Stop
         try {

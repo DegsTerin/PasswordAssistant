@@ -63,12 +63,12 @@ Describe 'Credential metadata repository' {
         $first = Add-PACredentialRecord -Name 'First shortcut' -TargetName 'PasswordAssistant:shortcut-one'
         $second = Add-PACredentialRecord -Name 'Second shortcut' -TargetName 'PasswordAssistant:shortcut-two'
 
-        Set-PACredentialShortcut -Id ([guid]$first.Id) -Shortcut 'Ctrl+Alt+1' | Out-Null
+        Set-PACredentialShortcut -Id ([guid]$first.Id) -Shortcut 'Ctrl+Alt+Shift+1' | Out-Null
 
         (Get-PACredentialRecord | Where-Object { $_.Id -eq $first.Id }).Shortcut |
-            Should -Be 'Ctrl+Alt+1'
+            Should -Be 'Ctrl+Alt+Shift+1'
 
-        { Set-PACredentialShortcut -Id ([guid]$second.Id) -Shortcut 'Ctrl+Alt+1' } |
+        { Set-PACredentialShortcut -Id ([guid]$second.Id) -Shortcut 'Ctrl+Alt+Shift+1' } |
             Should -Throw
 
         Set-PACredentialShortcut -Id ([guid]$first.Id) -Shortcut '' | Out-Null
@@ -111,6 +111,52 @@ Describe 'Credential metadata repository' {
             { Add-PACredentialRecord -Name 'Concurrent' -TargetName 'PasswordAssistant:test' } | Should -Throw
         }
         finally { $lock.Dispose() }
+    }
+
+    It 'preserves ISO strings and rejects an array document without changing it' {
+        $date = '2026-01-02T03:04:05Z'
+        $entry = Add-PACredentialRecord -Name $date -Category $date -TargetName 'PasswordAssistant:date'
+        (Get-PACredentialRecord).Category | Should -BeExactly $date
+        $path = (Get-PAMetadataStatus)[0].Path
+        $invalid = '[' + [IO.File]::ReadAllText($path) + ']'
+        [IO.File]::WriteAllText($path, $invalid)
+        { Update-PACredentialRecord -Id $entry.Id -Name 'Changed' } | Should -Throw
+        [IO.File]::ReadAllText($path) | Should -BeExactly $invalid
+    }
+
+    It 'checks legacy padded names using the same comparison as the reader' {
+        $entry = Add-PACredentialRecord -Name 'First' -TargetName 'PasswordAssistant:first'
+        $path = (Get-PAMetadataStatus)[0].Path
+        $json = [IO.File]::ReadAllText($path).Replace('"First"', '" First "')
+        [IO.File]::WriteAllText($path, $json)
+        { Add-PACredentialRecord -Name 'first' -TargetName 'PasswordAssistant:second' } | Should -Throw '*already exists*'
+        [IO.File]::ReadAllText($path) | Should -BeExactly $json
+    }
+
+    It 'ignores unchanged edits and can undo index recovery' {
+        $entry = Add-PACredentialRecord -Name 'Before' -TargetName 'PasswordAssistant:undo'
+        $change = Update-PACredentialRecord -Id $entry.Id -Name 'After'
+        $preview = @(Get-PAMetadataStatus)
+        (Update-PACredentialRecord -Id $entry.Id -Name 'After').Revision | Should -Be $change.Revision
+        (Get-PAMetadataStatus)[1].Hash | Should -Be $preview[1].Hash
+        Restore-PAMetadataBackup -ExpectedCurrentHash $preview[0].Hash -ExpectedBackupHash $preview[1].Hash -Confirm:$false
+        (Get-PACredentialRecord).Name | Should -Be 'Before'
+        { Restore-PAMetadataBackup -ExpectedCurrentHash $preview[0].Hash -ExpectedBackupHash $preview[1].Hash -Confirm:$false } | Should -Throw '*changed*'
+        Restore-PAMetadataBackup -Confirm:$false
+        (Get-PACredentialRecord).Name | Should -Be 'After'
+    }
+
+    It 'normalises equivalent combinations and repairs legacy F12' {
+        $first = Add-PACredentialRecord -Name A -TargetName 'PasswordAssistant:one'
+        $next = Add-PACredentialRecord -Name B -TargetName 'PasswordAssistant:two'
+        (Set-PACredentialShortcut $first.Id 'Shift+Ctrl+Alt+L').Shortcut | Should -BeExactly 'Ctrl+Alt+Shift+L'
+        { Set-PACredentialShortcut $next.Id 'Ctrl+Alt+Shift+L' } | Should -Throw '*already assigned*'
+        { Set-PACredentialShortcut $next.Id 'Ctrl+Alt+Shift+F12' } | Should -Throw
+        $path = (Get-PAMetadataStatus)[0].Path
+        [IO.File]::WriteAllText($path, [IO.File]::ReadAllText($path).Replace('Shift+L','Shift+F12'))
+        (Get-PAMetadataStatus)[0].ShortcutIssue | Should -Match $first.Id
+        $null = Set-PACredentialShortcut $first.Id ''
+        (Get-PAMetadataStatus)[0].ShortcutIssue | Should -BeNullOrEmpty
     }
 
     It 'rejects malformed metadata instead of overwriting it' {

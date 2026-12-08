@@ -2,8 +2,9 @@
 [CmdletBinding()]
 param(
     [string] $TerminalExe,
-    [ValidateSet('Controller','Assistant','Target')] [string] $Role = 'Controller',
-    [string] $State
+    [ValidateSet('Controller','Assistant','Target','Switch')] [string] $Role = 'Controller',
+    [string] $State,
+    [switch] $SecondWindow
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,7 +12,7 @@ $sample = 'TabTest42'
 function Wait-FixtureFile([string] $Name) {
     $deadline = [datetime]::UtcNow.AddSeconds(30)
     while (-not (Test-Path -LiteralPath (Join-Path $State $Name))) {
-        foreach ($failure in 'Assistant.error','Target.error') {
+        foreach ($failure in 'Assistant.error','Target.error','Switch.error') {
             $path = Join-Path $State $failure
             if (Test-Path -LiteralPath $path) { throw (Get-Content -LiteralPath $path -Raw) }
         }
@@ -25,14 +26,20 @@ if ($Role -eq 'Controller') {
     $windowName = [guid]::NewGuid().ToString('N')
     $pwshPath = (Get-Process -Id $PID).Path
     try {
-        foreach ($child in 'Assistant','Target') {
+        $roles = @('Assistant','Target')
+        if ($SecondWindow) { $roles += 'Switch' }
+        foreach ($child in $roles) {
+            if ($child -eq 'Target' -and $SecondWindow) { $windowName = [guid]::NewGuid().ToString('N') }
+            if ($child -eq 'Switch') { Wait-FixtureFile 'Target.received' }
             # Deliberately use identical titles. Every process exits on its own deadline.
             $command = '-w {0} new-tab --title Same --suppressApplicationTitle "{1}" -NoProfile -File "{2}" -Role {3} -State "{4}"' -f $windowName,$pwshPath,$PSCommandPath,$child,$State
+            if ($SecondWindow) { $command += ' -SecondWindow' }
             Start-Process -FilePath $TerminalExe -ArgumentList $command
             Wait-FixtureFile "$child.ready"
         }
         Wait-FixtureFile 'Target.passed'
         Wait-FixtureFile 'Assistant.passed'
+        if ($SecondWindow) { Wait-FixtureFile 'Switch.passed' }
         Write-Host 'Two live Windows Terminal tabs passed origin blocking, global hotkey capture and exact synthetic input.'
     }
     finally {
@@ -49,12 +56,14 @@ try {
         if ($null -eq $reader) { throw 'The interactive fixture could not identify the assistant tab.' }
         if ($reader.Invoke($window)) { throw 'The assistant tab was accepted as a target.' }
         Import-Module "$PSScriptRoot/../../src/Modules/Hotkeys/GlobalHotkeyListener.psm1"
-        # F23 exercises the real WM_HOTKEY queue without borrowing a user's shortcut.
-        $listener = Start-PAGlobalHotkeyListener -Ids @(1) -Modifiers @(0) -VirtualKeys @(0x86) -TabReader $reader -Confirm:$false
+        # Exercise the combination used by the normal menu on the isolated CI desktop.
+        $listener = Start-PAGlobalHotkeyListener -Ids @(1) -Modifiers @(7) -VirtualKeys @(0x4C) -TabReader $reader -Confirm:$false
         try {
             [IO.File]::WriteAllText("$State/Assistant.ready", 'ready')
             Wait-FixtureFile 'Target.ready'
-            if (-not $reader.Invoke($window)) { throw 'The sibling tab did not expose a focused terminal pane.' }
+            $destination = Get-PAActiveWindow
+            if (($destination -ne $window) -ne $SecondWindow.IsPresent) { throw 'Unexpected destination window.' }
+            if (-not $reader.Invoke($destination)) { throw 'The sibling tab did not expose a focused terminal pane.' }
             [IO.File]::WriteAllText("$State/Target.verified", 'verified')
             $deadline = [datetime]::UtcNow.AddSeconds(10)
             $id = 0
@@ -64,14 +73,31 @@ try {
                 if ([datetime]::UtcNow -gt $deadline) { throw 'The listener did not receive the test shortcut.' }
                 Start-Sleep -Milliseconds 10
             }
-            if ($id -ne 1 -or $capturedWindow -ne $window -or -not $tab) { throw 'The shortcut did not capture the target tab.' }
-            Wait-PAHotkeyKeysReleased -PrimaryVirtualKey 0x86
+            if ($id -ne 1 -or $capturedWindow -ne $destination -or -not $tab) { throw 'The shortcut did not capture the target tab.' }
+            Wait-PAHotkeyKeysReleased -PrimaryVirtualKey 0x4C
             $password = ConvertTo-SecureString $sample -AsPlainText -Force
             try { Send-PAPassword -Password $password -TerminalWindow $window -ExpectedWindow $capturedWindow -TabReader $reader -ExpectedTab $tab }
             finally { $password.Dispose() }
+            if ($SecondWindow) {
+                Wait-FixtureFile 'Switch.ready'
+                $empty = [Security.SecureString]::new()
+                try {
+                    Send-PAPassword -Password $empty -TerminalWindow $window -ExpectedWindow $capturedWindow -TabReader $reader -ExpectedTab $tab
+                    throw 'A different tab was accepted.'
+                }
+                catch [PasswordAssistant.Input.PasswordFocusException] {
+                    if ((Get-PAActiveWindow) -ne $capturedWindow) { throw 'The test switched windows instead of tabs.' }
+                }
+                finally { $empty.Dispose() }
+            }
         }
         finally { $listener.Dispose() }
         [IO.File]::WriteAllText("$State/Assistant.passed", 'passed')
+    }
+    elseif ($Role -eq 'Switch') {
+        [IO.File]::WriteAllText("$State/Switch.ready", 'ready')
+        Wait-FixtureFile 'Assistant.passed'
+        [IO.File]::WriteAllText("$State/Switch.passed", 'passed')
     }
     else {
         Add-Type -Name TestShortcut -Namespace TabFixture -MemberDefinition @'
@@ -80,8 +106,8 @@ public static extern void keybd_event(byte key, byte scan, uint flags, System.UI
 '@
         [IO.File]::WriteAllText("$State/Target.ready", 'ready')
         Wait-FixtureFile 'Target.verified'
-        [TabFixture.TestShortcut]::keybd_event(0x86, 0, 0, [UIntPtr]::Zero)
-        [TabFixture.TestShortcut]::keybd_event(0x86, 0, 2, [UIntPtr]::Zero)
+        foreach ($key in 0x11,0x12,0x10,0x4C) { [TabFixture.TestShortcut]::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
+        foreach ($key in 0x4C,0x10,0x12,0x11) { [TabFixture.TestShortcut]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }
         $received = ''
         $deadline = [datetime]::UtcNow.AddSeconds(20)
         while ($received.Length -lt $sample.Length -and [datetime]::UtcNow -lt $deadline) {
@@ -89,6 +115,7 @@ public static extern void keybd_event(byte key, byte scan, uint flags, System.UI
             else { Start-Sleep -Milliseconds 20 }
         }
         if ($received -cne $sample) { throw 'The target did not receive the exact synthetic text.' }
+        [IO.File]::WriteAllText("$State/Target.received", 'received')
         Wait-FixtureFile 'Assistant.passed'
         [IO.File]::WriteAllText("$State/Target.passed", 'passed')
     }

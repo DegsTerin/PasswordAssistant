@@ -415,6 +415,7 @@ Describe 'Credential recovery and manual input' {
         InModuleScope TerminalMenu -Parameters @{ Reason = $Reason } {
             param($Reason)
             Mock Get-PAStoredCredential { [pscustomobject]@{ Password = [System.Security.SecureString]::new() } }
+            Mock Get-PATerminalTabReader {}
             Mock Get-PAActiveWindow { [IntPtr]42 }
             Mock Read-Host {}
             Mock Start-Sleep {}
@@ -433,6 +434,7 @@ Describe 'Credential recovery and manual input' {
     It 'passes the terminal window captured before the countdown to the input guard' {
         InModuleScope TerminalMenu {
             Mock Get-PAStoredCredential { [pscustomobject]@{ Password = [System.Security.SecureString]::new() } }
+            Mock Get-PATerminalTabReader {}
             Mock Get-PAActiveWindow { [IntPtr]42 }
             Mock Read-Host {}
             Mock Start-Sleep {}

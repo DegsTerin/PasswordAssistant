@@ -45,14 +45,29 @@ function pwa {
 $endMarker
 "@
 
-        $begin = [regex]::Matches($existingProfile, '(?m)^# BEGIN PasswordAssistant command\r?$')
-        $end = [regex]::Matches($existingProfile, '(?m)^# END PasswordAssistant command\r?$')
-        if ($begin.Count -ne $end.Count -or $begin.Count -gt 1 -or ($begin.Count -and $begin[0].Index -ge $end[0].Index)) {
+        $tokens = $null
+        $errors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseInput($existingProfile, [ref]$tokens, [ref]$errors)
+        if ($errors.Count) { throw 'The existing profile has invalid syntax. Review it before setup.' }
+        $comments = @($tokens | Where-Object Kind -eq 'Comment')
+        $begin = @($comments | Where-Object Text -ceq $startMarker)
+        $end = @($comments | Where-Object Text -ceq $endMarker)
+        if ($begin.Count -ne $end.Count -or $begin.Count -gt 1) {
             throw 'The profile contains ambiguous PasswordAssistant markers. Review the marked section.'
         }
         if ($begin.Count) {
-            $start = $begin[0].Index
-            $length = $end[0].Index + $end[0].Length - $start
+            $start = $begin[0].Extent.StartOffset
+            $finish = $end[0].Extent.EndOffset
+            $length = $finish - $start
+            $managed = @($ast.EndBlock.Statements | Where-Object {
+                $_.Extent.StartOffset -gt $start -and $_.Extent.EndOffset -lt $finish
+            })
+            if ($length -le 0 -or $managed.Count -ne 1 -or
+                $managed[0] -isnot [Management.Automation.Language.FunctionDefinitionAst] -or $managed[0].Name -ne 'pwa' -or
+                $begin[0].Extent.StartScriptPosition.Line.Trim() -cne $startMarker -or
+                $end[0].Extent.StartScriptPosition.Line.Trim() -cne $endMarker) {
+                throw 'The managed profile block is ambiguous. Review it before setup.'
+            }
             if ($Remove -and -not $existingProfile.Substring($start, $length).Contains("'$escapedApplicationPath'")) {
                 throw 'The launcher belongs to a different installation.'
             }

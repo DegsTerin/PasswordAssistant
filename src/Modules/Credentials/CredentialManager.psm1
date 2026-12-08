@@ -83,7 +83,7 @@ namespace PasswordAssistant.Native
 
             try
             {
-                passwordPointer = Marshal.SecureStringToGlobalAllocUnicode(password);
+                passwordPointer = Marshal.SecureStringToBSTR(password);
                 UInt32 passwordSize = checked((UInt32)(password.Length * 2));
 
                 NativeCredential credential = new NativeCredential();
@@ -100,7 +100,7 @@ namespace PasswordAssistant.Native
             finally
             {
                 if (passwordPointer != IntPtr.Zero)
-                    Marshal.ZeroFreeGlobalAllocUnicode(passwordPointer);
+                    Marshal.ZeroFreeBSTR(passwordPointer);
             }
         }
 

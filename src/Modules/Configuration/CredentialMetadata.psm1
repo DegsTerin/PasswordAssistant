@@ -24,6 +24,85 @@ function Open-PACredentialWriteLock {
     [System.IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
 }
 
+function ConvertTo-PAHotkeyDefinition {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string] $Shortcut
+    )
+
+    $parts = @($Shortcut -split '\+' | ForEach-Object { $_.Trim() })
+    if ($parts.Count -lt 2 -or $parts -contains '') {
+        throw 'Use a shortcut such as Ctrl+Alt+Shift+F1.'
+    }
+
+    if ($parts.Count -ne 4) { throw 'Use Ctrl+Alt+Shift and one supported key.' }
+    [uint32]$modifiers = 0
+    $keyParts = @()
+
+    foreach ($part in $parts) {
+        switch -Regex ($part.ToLowerInvariant()) {
+            '^(ctrl|control)$' { $modifiers = $modifiers -bor 0x0002; continue }
+            '^alt$'            { $modifiers = $modifiers -bor 0x0001; continue }
+            '^shift$'          { $modifiers = $modifiers -bor 0x0004; continue }
+            '^(win|windows)$'  { $modifiers = $modifiers -bor 0x0008; continue }
+            default            { $keyParts += $part }
+        }
+    }
+
+    if ($modifiers -ne 7 -or $keyParts.Count -ne 1) {
+        throw 'A shortcut must contain Ctrl+Alt+Shift and exactly one supported key.'
+    }
+
+    $key = $keyParts[0].ToUpperInvariant()
+    [uint32]$virtualKey = 0
+
+    if ($key -match '^[A-Z0-9]$') {
+        $virtualKey = [uint32][char]$key[0]
+    }
+    elseif ($key -match '^F([1-9]|1[01])$') {
+        $virtualKey = [uint32](0x70 + [int]$Matches[1] - 1)
+    }
+    else {
+        throw 'Supported keys are A-Z, 0-9, and F1-F11.'
+    }
+
+    $canonicalModifiers = [System.Collections.Generic.List[string]]::new()
+    if (($modifiers -band 0x0002) -ne 0) { $canonicalModifiers.Add('Ctrl') }
+    if (($modifiers -band 0x0001) -ne 0) { $canonicalModifiers.Add('Alt') }
+    if (($modifiers -band 0x0004) -ne 0) { $canonicalModifiers.Add('Shift') }
+    if (($modifiers -band 0x0008) -ne 0) { $canonicalModifiers.Add('Win') }
+
+    [pscustomobject]@{
+        Canonical  = (($canonicalModifiers.ToArray() + $key) -join '+')
+        Modifiers  = $modifiers
+        VirtualKey = $virtualKey
+    }
+}
+
+# Preserve JSON strings on every supported PowerShell version, including ISO dates.
+function ConvertFrom-PAJsonElement {
+    param([System.Text.Json.JsonElement] $Element)
+    switch ($Element.ValueKind) {
+        Object {
+            $map = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+            foreach ($property in $Element.EnumerateObject()) {
+                $map.Add($property.Name, (ConvertFrom-PAJsonElement $property.Value))
+            }
+            return $map
+        }
+        Array {
+            $values = [Collections.Generic.List[object]]::new()
+            foreach ($item in $Element.EnumerateArray()) { $values.Add((ConvertFrom-PAJsonElement $item)) }
+            return ,$values.ToArray()
+        }
+        String { return $Element.GetString() }
+        Number { return $Element.GetInt64() }
+        default { throw 'Unsupported metadata value.' }
+    }
+}
+
 function Read-PAMetadataDocument {
     [CmdletBinding()]
     param(
@@ -39,7 +118,9 @@ function Read-PAMetadataDocument {
     }
 
     try {
-        $document = Get-Content -LiteralPath $Path -Raw -Encoding utf8 -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        $json = [System.Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($Path))
+        try { $document = ConvertFrom-PAJsonElement $json.RootElement }
+        finally { $json.Dispose() }
     }
     catch {
         throw [IO.InvalidDataException]::new('The credential metadata file is invalid or cannot be read.')
@@ -111,6 +192,7 @@ function Write-PAMetadataDocument {
 
     try {
         [System.IO.File]::WriteAllBytes($temporaryPath, $bytes)
+        $null = Read-PAMetadataDocument -Path $temporaryPath
 
         if ([System.IO.File]::Exists($Path)) {
             [System.IO.File]::Replace($temporaryPath, $Path, "$Path.bak")
@@ -180,7 +262,7 @@ function Add-PACredentialRecord {
             throw 'A credential with this storage target is already registered.'
         }
 
-        if (@($document.Credentials | Where-Object { $_.Name -eq $Name.Trim() }).Count -gt 0) {
+        if (@($document.Credentials | Where-Object { [StringComparer]::OrdinalIgnoreCase.Equals($_.Name.Trim(), $Name.Trim()) }).Count -gt 0) {
             throw 'A credential with this name already exists.'
         }
 
@@ -216,6 +298,7 @@ function Update-PACredentialRecord {
         [ValidateLength(0, 60)]
         [string] $Category = '',
 
+        [switch] $VaultChanged,
         [System.IO.FileStream] $WriteLock
     )
 
@@ -235,17 +318,19 @@ function Update-PACredentialRecord {
             throw 'The selected credential metadata entry does not exist.'
         }
 
-        if (@($document.Credentials | Where-Object { $_.Name -eq $Name.Trim() -and $_.Id -ne $Id.ToString() }).Count -gt 0) {
+        if (@($document.Credentials | Where-Object { [StringComparer]::OrdinalIgnoreCase.Equals($_.Name.Trim(), $Name.Trim()) -and $_.Id -ne $Id.ToString() }).Count -gt 0) {
             throw 'A credential with this name already exists.'
         }
 
-        $entry.Revision = [guid]::NewGuid().ToString()
-        $entry.Name = $Name.Trim()
-        $entry.Category = $Category.Trim()
-        Write-PAMetadataDocument -Path $path -Document $document
+        if ($VaultChanged -or $entry.Name -cne $Name.Trim() -or $entry.Category -cne $Category.Trim()) {
+            $entry.Revision = [guid]::NewGuid().ToString()
+            $entry.Name = $Name.Trim()
+            $entry.Category = $Category.Trim()
+            Write-PAMetadataDocument -Path $path -Document $document
+        }
 
         [pscustomobject]@{
-            Revision   = $entry.Revision
+            Revision   = [string]$entry['Revision']
             Id         = [string]$entry.Id
             Name       = [string]$entry.Name
             Category   = [string]$entry.Category
@@ -316,15 +401,13 @@ function Set-PACredentialShortcut {
             throw 'The selected credential metadata entry does not exist.'
         }
 
-        if (-not [string]::IsNullOrWhiteSpace($Shortcut)) {
-            $conflict = @($document.Credentials | Where-Object {
-                $_.Id -ne $Id.ToString() -and
-                $_.Contains('Shortcut') -and
-                $_.Shortcut -eq $Shortcut
-            })
-
-            if ($conflict.Count -gt 0) {
-                throw 'This keyboard shortcut is already assigned to another credential.'
+        if ($Shortcut.Length) {
+            $Shortcut = (ConvertTo-PAHotkeyDefinition $Shortcut).Canonical
+            foreach ($other in $document.Credentials) {
+                if ($other.Id -eq $entry.Id -or -not $other['Shortcut']) { continue }
+                try { $canonical = (ConvertTo-PAHotkeyDefinition $other.Shortcut).Canonical }
+                catch { continue } # Older invalid bindings can be removed individually.
+                if ($canonical -eq $Shortcut) { throw 'This keyboard shortcut is already assigned to another credential.' }
             }
         }
 
@@ -351,25 +434,44 @@ function Get-PAMetadataStatus {
     $path = Get-PAMetadataPath
     foreach ($candidate in @($path, "$path.bak")) {
         $state = 'Missing'
+        $hash = 'missing'
+        $count = 0
+        $bindingIssue = ''
         if ([IO.File]::Exists($candidate)) {
+            $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256 -ErrorAction Stop).Hash
             try {
-                $null = Read-PAMetadataDocument -Path $candidate
+                $document = Read-PAMetadataDocument -Path $candidate
+                $count = $document.Credentials.Count
                 $state = 'Valid'
+                $bindings = [Collections.Generic.HashSet[string]]::new()
+                foreach ($record in $document.Credentials) {
+                    if (-not $record['Shortcut']) { continue }
+                    try {
+                        $canonical = (ConvertTo-PAHotkeyDefinition $record.Shortcut).Canonical
+                        if (-not $bindings.Add($canonical)) { throw 'Duplicate binding.' }
+                    }
+                    catch { $bindingIssue = "Reconfigure shortcut for record $($record.Id) using option 7."; break }
+                }
             }
             catch { $state = 'Invalid' }
         }
-        [pscustomobject]@{ Path = $candidate; State = $state }
+        [pscustomobject]@{ Path = $candidate; State = $state; Count = $count; Hash = $hash; ShortcutIssue = $bindingIssue }
     }
 }
 
 function Restore-PAMetadataBackup {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
-    param()
+    param([string] $ExpectedCurrentHash, [string] $ExpectedBackupHash)
     $path = Get-PAMetadataPath
     if (-not $PSCmdlet.ShouldProcess($path, 'Restore the previous metadata index')) { return }
     $lock = Open-PACredentialWriteLock
     try {
         if (-not [IO.File]::Exists("$path.bak")) { throw 'No metadata backup is available.' }
+        $state = @(Get-PAMetadataStatus)
+        if (($ExpectedCurrentHash -and $ExpectedCurrentHash -ne $state[0].Hash) -or
+            ($ExpectedBackupHash -and $ExpectedBackupHash -ne $state[1].Hash)) {
+            throw 'The index or backup changed. Review the recovery preview again.'
+        }
         $backup = Read-PAMetadataDocument -Path "$path.bak"
         foreach ($record in $backup.Credentials) {
             $record.Revision = [guid]::NewGuid().ToString()
@@ -377,7 +479,10 @@ function Restore-PAMetadataBackup {
         $temporary = "$path.$([guid]::NewGuid()).tmp"
         try {
             Write-PAMetadataDocument -Path $temporary -Document $backup
-            [IO.File]::Move($temporary, $path, $true)
+            if ($state[0].State -eq 'Valid') {
+                [IO.File]::Replace($temporary, $path, "$path.bak")
+            }
+            else { [IO.File]::Move($temporary, $path, $true) }
         }
         finally { [IO.File]::Delete($temporary) }
     }
@@ -385,6 +490,7 @@ function Restore-PAMetadataBackup {
 }
 
 Export-ModuleMember -Function @(
+    'ConvertTo-PAHotkeyDefinition'
     'Get-PAMetadataStatus'
     'Restore-PAMetadataBackup'
     'Open-PACredentialWriteLock'
