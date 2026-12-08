@@ -64,7 +64,7 @@ Describe 'Hosted terminal protection' {
 }
 
 Describe 'Window captured by a global shortcut' {
-    It 'cancels before native input when a different window is active after key release' {
+    It 'cancels before native input when the active window changed after shortcut activation' {
         InModuleScope KeyboardInput {
             Mock Get-PAActiveWindow { [IntPtr]102 }
             $password = [System.Security.SecureString]::new()
