@@ -85,3 +85,31 @@ Describe 'Windows delivery results' {
         { [PasswordAssistant.Input.KeyboardAutomation]::CheckInputResult(4, 4, 0) } | Should -Not -Throw
     }
 }
+
+Describe 'Windows Terminal tabs' {
+    It 'loads the accessibility provider and refuses an unknown window on Windows' -Skip:(-not $IsWindows) {
+        InModuleScope KeyboardInput {
+            Initialize-PAWindowsTerminalTabProvider
+            [PasswordAssistant.Input.WindowsTerminalTabs]::Bind([IntPtr]::Zero, 'test-marker') | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'passes only a verified, unchanged sibling tab to native password input' -ForEach @(
+        @{ Captured = 'ubuntu/pane'; Current = 'ubuntu/pane'; ErrorText = '*password cannot be empty*' }
+        @{ Captured = 'ubuntu/pane'; Current = 'other/pane'; ErrorText = '*tab or pane changed*' }
+        @{ Captured = ''; Current = 'ubuntu/pane'; ErrorText = '*tab or pane changed*' }
+        @{ Captured = 'ubuntu/pane'; Current = ''; ErrorText = '*tab or pane changed*' }
+    ) {
+        InModuleScope KeyboardInput -Parameters @{ Captured = $Captured; Current = $Current; ErrorText = $ErrorText } {
+            param($Captured, $Current, $ErrorText)
+            Mock Get-PAActiveWindow { [IntPtr]42 }
+            $reader = [Func[IntPtr,string]]{ param($handle) $Current }.GetNewClosure()
+            $password = [Security.SecureString]::new()
+            try {
+                { Send-PAPassword -TerminalWindow 42 -ExpectedWindow 42 -TabReader $reader -ExpectedTab $Captured -Password $password } |
+                    Should -Throw $ErrorText
+            }
+            finally { $password.Dispose() }
+        }
+    }
+}

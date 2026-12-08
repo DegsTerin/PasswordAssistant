@@ -51,15 +51,17 @@ namespace PasswordAssistant.Hotkeys
         private readonly Int32[] _ids;
         private readonly UInt32[] _modifiers;
         private readonly UInt32[] _keys;
-        private readonly ConcurrentQueue<(Int32 Id, IntPtr Window, UInt32 Time)> _events = new ConcurrentQueue<(Int32 Id, IntPtr Window, UInt32 Time)>();
+        private readonly ConcurrentQueue<(Int32 Id, IntPtr Window, string Tab, UInt32 Time)> _events = new ConcurrentQueue<(Int32 Id, IntPtr Window, string Tab, UInt32 Time)>();
         private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
         private readonly Thread _thread;
         private readonly ManualResetEventSlim _stop = new ManualResetEventSlim(false);
         private volatile Exception _startupError;
+        private readonly Func<IntPtr,string> _readTab;
         private bool _disposed;
 
-        public GlobalHotkeyListener(Int32[] ids, UInt32[] modifiers, UInt32[] keys)
+        public GlobalHotkeyListener(Int32[] ids, UInt32[] modifiers, UInt32[] keys, Func<IntPtr,string> readTab = null)
         {
+            _readTab = readTab;
             if (ids == null || modifiers == null || keys == null ||
                 ids.Length == 0 || ids.Length != modifiers.Length || ids.Length != keys.Length)
                 throw new ArgumentException("Hotkey registration data is invalid.");
@@ -111,7 +113,10 @@ namespace PasswordAssistant.Hotkeys
                     }
                     if (message.Message == QuitMessage) break;
                     if (message.Message == HotkeyMessage)
-                        _events.Enqueue((unchecked((Int32)message.WParam.ToUInt32()), GetForegroundWindow(), message.Time));
+                    {
+                        var window = GetForegroundWindow();
+                        _events.Enqueue((unchecked((Int32)message.WParam.ToUInt32()), window, _readTab?.Invoke(window), message.Time));
+                    }
                 }
             }
             catch (Exception error)
@@ -133,16 +138,23 @@ namespace PasswordAssistant.Hotkeys
 
         public bool TryDequeue(out Int32 id, out IntPtr window)
         {
+            return TryDequeue(out id, out window, out _);
+        }
+
+        public bool TryDequeue(out Int32 id, out IntPtr window, out string tab)
+        {
             if (_startupError != null) throw _startupError;
             if (!_thread.IsAlive && !_disposed)
                 throw new InvalidOperationException("The shortcut listener stopped. Activate shortcuts again.");
             while (_events.TryDequeue(out var activation))
             {
                 if (unchecked((UInt32)Environment.TickCount - activation.Time) > 1000) continue;
+                tab = activation.Tab;
                 id = activation.Id;
                 window = activation.Window;
                 return true;
             }
+            tab = null;
             id = 0;
             window = IntPtr.Zero;
             return false;
@@ -180,11 +192,13 @@ function Start-PAGlobalHotkeyListener {
         [uint32[]] $Modifiers,
 
         [Parameter(Mandatory)]
-        [uint32[]] $VirtualKeys
+        [uint32[]] $VirtualKeys,
+
+        [Func[IntPtr,string]] $TabReader
     )
 
     if ($PSCmdlet.ShouldProcess('Windows desktop', 'Register global keyboard shortcuts')) {
-        [PasswordAssistant.Hotkeys.GlobalHotkeyListener]::new($Ids, $Modifiers, $VirtualKeys)
+        [PasswordAssistant.Hotkeys.GlobalHotkeyListener]::new($Ids, $Modifiers, $VirtualKeys, $TabReader)
     }
 }
 

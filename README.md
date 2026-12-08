@@ -132,7 +132,7 @@ Option **10. Diagnostics and index recovery** shows the running folder, commit, 
 
 Select **Configure a global shortcut**, choose a credential, and press the desired key combination when prompted. Use **Ctrl+Alt+Shift** with exactly one primary key. Prefer **F1 through F12**, then **A through Z**, then **0 through 9**. All three modifiers are required. Do not type the shortcut name. Press Backspace during capture to remove the current shortcut, or Escape to cancel. A combination can be assigned to only one credential.
 
-Select **Activate global shortcuts** to enter shortcut-listening mode. Focus the intended password field in another window, then press and release the configured combination to start password input. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
+Select **Activate global shortcuts** to enter shortcut-listening mode. In Windows Terminal, keep the assistant tab focused until shortcuts are active, then switch to another tab (for example, Ubuntu/WSL), focus its password prompt and press and release the combination. A separate application window also works. Press Escape in the PasswordAssistant terminal to stop shortcut mode.
 
 See [Keyboard Automation](docs/KEYBOARD-AUTOMATION.md) for supported keys, recommended combinations, keyboard layout requirements, and input limitations. No combination is guaranteed to be unused by every application or operating system.
 

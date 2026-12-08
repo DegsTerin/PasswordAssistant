@@ -280,6 +280,18 @@ namespace PasswordAssistant.Input
 
         public static void TypePassword(SecureString password, IntPtr expectedWindow)
         {
+            TypePassword(password, expectedWindow, null, null);
+        }
+
+        public static void CheckTab(string expected, string current)
+        {
+            if (String.IsNullOrEmpty(expected) || expected != current)
+                throw new PasswordFocusException("The target terminal tab or pane changed or could not be identified. Password input cancelled.");
+        }
+
+        public static void TypePassword(SecureString password, IntPtr expectedWindow,
+                                        Func<IntPtr, string> readTab, string expectedTab)
+        {
             if (password == null)
                 throw new ArgumentNullException("password");
 
@@ -335,10 +347,11 @@ namespace PasswordAssistant.Input
                 if (GetForegroundWindow() != targetWindow)
                     throw new PasswordFocusException("The target window changed before password input. Operation cancelled.");
 
+                if (readTab != null) CheckTab(expectedTab, readTab(targetWindow));
                 SendOrThrow(passwordInputs, passwordInputCount);
 
-                if (GetForegroundWindow() != targetWindow)
-                    throw new PasswordFocusException("The target window changed during password input. Some or all of the password may already have been typed.");
+                if (GetForegroundWindow() != targetWindow || (readTab != null && readTab(targetWindow) != expectedTab))
+                    throw new PasswordFocusException("The target window or tab changed during password input. Some or all of the password may already have been typed.");
             }
             finally
             {
@@ -380,6 +393,38 @@ function Get-PAActiveWindow {
     $window
 }
 
+function Initialize-PAWindowsTerminalTabProvider {
+    if ('PasswordAssistant.Input.WindowsTerminalTabs' -as [type]) { return }
+    $desktop = foreach ($name in 'WindowsBase', 'UIAutomationTypes', 'UIAutomationClient') {
+        [Reflection.Assembly]::Load($name).Location
+    }
+    $references = @(Get-ChildItem (Join-Path $PSHOME 'ref/*.dll') | Where-Object BaseName -ne 'WindowsBase' | Select-Object -ExpandProperty FullName)
+    Add-Type -Path (Join-Path $PSScriptRoot 'WindowsTerminalTabs.cs') -ReferencedAssemblies ($references + $desktop) -ErrorAction Stop
+}
+
+function Get-PATerminalTabReader {
+    [CmdletBinding()]
+    param([IntPtr] $Window)
+    if (-not $IsWindows -or -not $env:WT_SESSION) { return }
+    try {
+        Initialize-PAWindowsTerminalTabProvider
+        # Prove the selected tab belongs to our output stream, even if the user
+        # switches tabs while activating shortcuts. Remove the transient marker.
+        $marker = [guid]::NewGuid().ToString('N')
+        [Console]::Write($marker)
+        try {
+            foreach ($attempt in 1..4) {
+                $reader = [PasswordAssistant.Input.WindowsTerminalTabs]::Bind($Window, $marker)
+                if ($null -ne $reader) { return $reader }
+                Start-Sleep -Milliseconds 50
+            }
+        }
+        finally { [Console]::Write("`r`e[2K") }
+    }
+    catch { Write-Verbose 'Windows Terminal tab identification is unavailable.' }
+    Write-Host 'Could not identify this Windows Terminal tab. Keep this tab focused and retry to enable same-window input.' -ForegroundColor Yellow
+}
+
 function Send-PAPassword {
     [CmdletBinding()]
     param(
@@ -388,7 +433,11 @@ function Send-PAPassword {
 
         [IntPtr] $TerminalWindow = [IntPtr]::Zero,
 
-        [IntPtr] $ExpectedWindow
+        [IntPtr] $ExpectedWindow,
+
+        [Func[IntPtr,string]] $TabReader,
+
+        [string] $ExpectedTab
     )
 
     $hasExpectedWindow = $PSBoundParameters.ContainsKey('ExpectedWindow')
@@ -399,7 +448,7 @@ function Send-PAPassword {
     $targetWindow = [IntPtr]::Zero
     if ($TerminalWindow -ne [IntPtr]::Zero -or $hasExpectedWindow) {
         $targetWindow = Get-PAActiveWindow
-        if ($targetWindow -eq $TerminalWindow) {
+        if ($targetWindow -eq $TerminalWindow -and $null -eq $TabReader) {
             throw [PasswordAssistant.Input.PasswordFocusException]::new('The PasswordAssistant terminal is still active. Try again and switch to the intended password field.')
         }
         if ($hasExpectedWindow -and $targetWindow -ne $ExpectedWindow) {
@@ -407,7 +456,13 @@ function Send-PAPassword {
         }
     }
 
-    [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow)
+    if ($targetWindow -ne [IntPtr]::Zero -and $targetWindow -eq $TerminalWindow) {
+        $current = $TabReader.Invoke($targetWindow)
+        if (-not $hasExpectedWindow) { $ExpectedTab = $current }
+        [PasswordAssistant.Input.KeyboardAutomation]::CheckTab($ExpectedTab, $current)
+        [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow, $TabReader, $ExpectedTab)
+    }
+    else { [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow) }
 }
 
-Export-ModuleMember -Function 'Get-PAActiveWindow', 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'
+Export-ModuleMember -Function 'Get-PAActiveWindow', 'Get-PATerminalTabReader', 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'

@@ -10,7 +10,7 @@ The application then:
 2. Asks the user to press Enter in the terminal and then switch to the intended password field.
 3. Waits for the three-second countdown, then retrieves the password as a SecureString.
 4. Captures the foreground window and its active keyboard layout.
-5. Cancels if the original terminal window is active, including another tab in that window, or if the foreground window belongs to the PasswordAssistant process.
+5. In the same Windows Terminal window, permits input only when a different tab is selected and its terminal pane has focus. The original tab, tab headers, search boxes and unidentified targets are blocked. Other terminal hosts retain the window-level check.
 6. Maps each password character to a virtual key and the required modifier keys for the target keyboard layout.
 7. Sends key-down and key-up events through the Windows SendInput API.
 8. Checks that the foreground window has not changed.
@@ -18,6 +18,12 @@ The application then:
 The application does not press Enter or submit the form. The user remains in control of the next action.
 
 The password is not copied to the clipboard. The input sequence does not use Unicode packet events. It uses virtual-key events so that console applications can process the input as keyboard activity.
+
+## Ubuntu / WSL in another Windows Terminal tab
+
+Keep the assistant tab focused while starting option 6 or 8. For option 8, wait for the activation message, select the Ubuntu tab, focus the password prompt and press and release the shortcut. For option 6, switch tabs during the countdown. At a sudo prompt, typed characters normally remain invisible. Press Enter yourself to submit.
+
+Windows UI Automation identifies the selected tab and its focused terminal pane. Setup briefly writes a random marker to the assistant console to verify which tab owns it. Matching tab titles are supported. If tab identity is unavailable, the assistant reports it and retains the original window-level protection. Stop the listener before moving its tab to another window, then reactivate it there.
 
 ## Keyboard layout support
 
@@ -55,7 +61,7 @@ Use this feature only when the intended application and input field are visible 
 5. Press Backspace during capture to remove the current shortcut. Press Escape to cancel. During credential selection, press Escape to cancel.
 6. Select **Activate global shortcuts**.
 7. Focus the intended input field in the target application.
-8. Press the configured shortcut. The listener records the active window when it receives the shortcut. A different window at the start of input cancels the operation. PasswordAssistant waits only until Ctrl, Alt, Shift, and the primary shortcut key are released, then starts password input. This is not a fixed countdown. If the keys remain pressed for two seconds, the operation is cancelled.
+8. Press the configured shortcut. The listener records the active window when it receives the shortcut. In the assistant’s Windows Terminal window it also records the selected tab and focused pane, and checks both again before sending. A different window at the start of input cancels the operation. PasswordAssistant waits only until Ctrl, Alt, Shift, and the primary shortcut key are released, then starts password input. This is not a fixed countdown. If the keys remain pressed for two seconds, the operation is cancelled.
 9. Press Escape in the PasswordAssistant terminal to unregister shortcuts and return to the menu.
 
 A global shortcut can be assigned to only one credential at a time. The listener is active only while shortcut mode is running. The terminal menu is paused during shortcut mode. Shortcuts saved by earlier versions that do not include all three modifiers must be configured again using Ctrl+Alt+Shift.

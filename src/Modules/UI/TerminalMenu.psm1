@@ -364,6 +364,7 @@ function Send-PACredentialFromMenu {
 
     try {
         $terminalWindow = Get-PAActiveWindow
+        $tabReader = Get-PATerminalTabReader -Window $terminalWindow
     }
     catch {
         Write-Host 'The active terminal window could not be identified. Password input cancelled.' -ForegroundColor Red
@@ -383,7 +384,7 @@ function Send-PACredentialFromMenu {
             return
         }
 
-        Send-PAPassword -Password $stored.Password -TerminalWindow $terminalWindow
+        Send-PAPassword -Password $stored.Password -TerminalWindow $terminalWindow -TabReader $tabReader
         Write-Host 'Password input completed.' -ForegroundColor Green
     }
     catch [PasswordAssistant.Input.PasswordInputException] {
@@ -617,7 +618,11 @@ function Invoke-PACredentialHotkey {
         [IntPtr] $TerminalWindow,
 
         [Parameter(Mandatory)]
-        [IntPtr] $ExpectedWindow
+        [IntPtr] $ExpectedWindow,
+
+        [Func[IntPtr,string]] $TabReader,
+
+        [string] $ExpectedTab
     )
 
     $stored = $null
@@ -637,7 +642,7 @@ function Invoke-PACredentialHotkey {
             Write-Host 'The stored password is missing. Edit the credential to restore it.' -ForegroundColor Red
             return
         }
-        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow
+        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow -TabReader $TabReader -ExpectedTab $ExpectedTab
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }
     catch {
@@ -671,6 +676,7 @@ function Start-PAGlobalHotkeyMode {
 
     try {
         $terminalWindow = Get-PAActiveWindow
+        $tabReader = Get-PATerminalTabReader -Window $terminalWindow
         foreach ($credential in $credentials) {
             try { $definition = ConvertTo-PAHotkeyDefinition -Shortcut $credential.Shortcut }
             catch { throw "Reconfigure the saved shortcut for '$($credential.Name)' using option 7." }
@@ -681,7 +687,7 @@ function Start-PAGlobalHotkeyMode {
             $nextId++
         }
 
-        $listener = Start-PAGlobalHotkeyListener -Ids $ids.ToArray() -Modifiers $modifiers.ToArray() -VirtualKeys $virtualKeys.ToArray() -Confirm:$false
+        $listener = Start-PAGlobalHotkeyListener -Ids $ids.ToArray() -Modifiers $modifiers.ToArray() -VirtualKeys $virtualKeys.ToArray() -TabReader $tabReader -Confirm:$false
     }
     catch {
         Write-Host ("Global shortcuts could not be activated. Reason: {0}" -f $_.Exception.Message) -ForegroundColor Red
@@ -696,14 +702,15 @@ function Start-PAGlobalHotkeyMode {
             $hotkeyId = 0
 
             $targetWindow = [IntPtr]::Zero
+            $targetTab = ''
             if ($script:PAActionCancelled -or (Test-PAHotkeyStop)) {
                 $script:PAActionCancelled = $true
                 break
             }
 
-            if ($listener.TryDequeue([ref]$hotkeyId, [ref]$targetWindow)) {
+            if ($listener.TryDequeue([ref]$hotkeyId, [ref]$targetWindow, [ref]$targetTab)) {
                 $credential = $credentialLookup[$hotkeyId]
-                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow -ExpectedWindow $targetWindow
+                Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow $terminalWindow -ExpectedWindow $targetWindow -TabReader $tabReader -ExpectedTab $targetTab
             }
 
             Start-Sleep -Milliseconds 40

@@ -13,3 +13,7 @@ Record the commit from option 10, Windows and PowerShell versions, layout and pa
 5. Update the installed application from option 9. Compare its displayed commit to option 10 after restarting pwa. Confirm other PowerShell tabs remain usable.
 
 Use synthetic test assertions for partial delivery since it cannot be induced reliably by changing desktop focus.
+
+## Windows Terminal tabs
+
+Use a synthetic credential and two tabs in the same window. Keep option 8 in the PowerShell tab. In an Ubuntu/WSL tab run `read -rs -p "Test input: " sample; echo; [[ "$sample" == "TabTest42" ]] && echo PASS || echo FAIL; unset sample` for a fixture with password `TabTest42`. Trigger the combination and press Enter. Repeat with identical tab titles, with option 6 and with a second Ubuntu tab. Check that the assistant tab, the tab header and the search box receive no text, and that switching tabs between activation and key release cancels the input.
