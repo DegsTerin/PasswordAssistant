@@ -250,6 +250,35 @@ namespace PasswordAssistant.Input
             }
         }
 
+        private static void WrapShortcutModifiers(NativeInput[] inputs, ref int count)
+        {
+            if ((GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0)
+                throw new PasswordInputException("Release the Windows key before using the shortcut.");
+
+            var held = new List<ushort>(6);
+            foreach (ushort key in new ushort[] { 0xA0, 0xA1, 0xA4, 0xA5, 0xA2, 0xA3 })
+                if ((GetAsyncKeyState(key) & 0x8000) != 0) held.Add(key);
+
+            // Submit modifier ups, the complete password, and matching downs in one
+            // SendInput batch so the foreground application receives ordinary text.
+            Array.Copy(inputs, 0, inputs, held.Count, count);
+            count += held.Count;
+            for (int i = 0; i < held.Count; i++)
+            {
+                ushort key = held[i];
+                var up = CreateInput(key, true);
+                var down = CreateInput(key, false);
+                if (key == 0xA5 || key == 0xA3)
+                {
+                    up.Data.Keyboard.Flags |= 1;
+                    down.Data.Keyboard.Flags |= 1;
+                }
+                inputs[i] = up;
+                inputs[count + held.Count - 1 - i] = down;
+            }
+            count += held.Count;
+        }
+
         private static void SendOrThrow(NativeInput[] inputs, Int32 inputCount)
         {
             UInt32 sent = SendInput(
@@ -290,7 +319,7 @@ namespace PasswordAssistant.Input
         }
 
         public static void TypePassword(SecureString password, IntPtr expectedWindow,
-                                        Func<IntPtr, string> readTab, string expectedTab)
+                                        Func<IntPtr, string> readTab, string expectedTab, bool hotkey = false)
         {
             if (password == null)
                 throw new ArgumentNullException("password");
@@ -298,7 +327,7 @@ namespace PasswordAssistant.Input
             if (password.Length == 0)
                 throw new ArgumentException("The password cannot be empty.", "password");
 
-            EnsureModifierKeysAreReleased();
+            if (!hotkey) EnsureModifierKeysAreReleased();
 
             IntPtr targetWindow = GetForegroundWindow();
 
@@ -330,7 +359,7 @@ namespace PasswordAssistant.Input
             try
             {
                 passwordPointer = Marshal.SecureStringToBSTR(password);
-                Int32 maximumInputCount = checked(password.Length * 8);
+                Int32 maximumInputCount = checked(password.Length * 8 + 12);
                 passwordInputs = new NativeInput[maximumInputCount];
 
                 for (Int32 index = 0; index < password.Length; index++)
@@ -348,7 +377,8 @@ namespace PasswordAssistant.Input
                     throw new PasswordFocusException("The target window changed before password input. Operation cancelled.");
 
                 if (readTab != null) CheckTab(expectedTab, readTab(targetWindow));
-                EnsureModifierKeysAreReleased();
+                if (hotkey) WrapShortcutModifiers(passwordInputs, ref passwordInputCount);
+                else EnsureModifierKeysAreReleased();
                 if (GetForegroundWindow() != targetWindow)
                     throw new PasswordFocusException("The target window changed before password input.");
                 SendOrThrow(passwordInputs, passwordInputCount);
@@ -442,7 +472,8 @@ function Send-PAPassword {
 
         [Func[IntPtr,string]] $TabReader,
 
-        [string] $ExpectedTab
+        [string] $ExpectedTab,
+        [switch] $FromShortcut
     )
 
     $hasExpectedWindow = $PSBoundParameters.ContainsKey('ExpectedWindow')
@@ -465,9 +496,9 @@ function Send-PAPassword {
         $current = $TabReader.Invoke($targetWindow)
         if (-not $hasExpectedWindow) { $ExpectedTab = $current }
         [PasswordAssistant.Input.KeyboardAutomation]::CheckTab($ExpectedTab, $current)
-        [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow, $TabReader, $ExpectedTab)
+        [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow, $TabReader, $ExpectedTab, $FromShortcut.IsPresent)
     }
-    else { [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow) }
+    else { [PasswordAssistant.Input.KeyboardAutomation]::TypePassword($Password, $targetWindow, $null, $null, $FromShortcut.IsPresent) }
 }
 
 Export-ModuleMember -Function 'Get-PAActiveWindow', 'Get-PATerminalTabReader', 'Wait-PAHotkeyKeysReleased', 'Send-PAPassword'

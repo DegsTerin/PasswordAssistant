@@ -186,14 +186,14 @@ Describe 'Credential metadata repository' {
         (Get-PACredentialRecord).Name | Should -Be 'After'
     }
 
-    It 'normalises equivalent combinations and repairs legacy F12' {
+    It 'normalises equivalent combinations and supports F12 and repairs invalid bindings' {
         $first = Add-PACredentialRecord -Name A -TargetName 'PasswordAssistant:one'
         $next = Add-PACredentialRecord -Name B -TargetName 'PasswordAssistant:two'
         (Set-PACredentialShortcut $first.Id 'Shift+Ctrl+Alt+L').Shortcut | Should -BeExactly 'Ctrl+Alt+Shift+L'
         { Set-PACredentialShortcut $next.Id 'Ctrl+Alt+Shift+L' } | Should -Throw '*already assigned*'
-        { Set-PACredentialShortcut $next.Id 'Ctrl+Alt+Shift+F12' } | Should -Throw
+        (Set-PACredentialShortcut $next.Id 'Ctrl+Alt+Shift+F12').Shortcut | Should -Be 'Ctrl+Alt+Shift+F12'
         $path = (Get-PAMetadataStatus)[0].Path
-        [IO.File]::WriteAllText($path, [IO.File]::ReadAllText($path).Replace('Shift+L','Shift+F12'))
+        [IO.File]::WriteAllText($path, [IO.File]::ReadAllText($path).Replace('Shift+L','Shift+F13'))
         (Get-PAMetadataStatus)[0].ShortcutIssue | Should -Match $first.Id
         $null = Set-PACredentialShortcut $first.Id ''
         (Get-PAMetadataStatus)[0].ShortcutIssue | Should -BeNullOrEmpty

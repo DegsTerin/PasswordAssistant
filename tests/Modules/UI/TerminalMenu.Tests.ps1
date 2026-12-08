@@ -231,12 +231,10 @@ Describe 'Global shortcut definitions' {
             try {
                 Invoke-PACredentialHotkey -CredentialRecord $credential -TerminalWindow ([IntPtr]42) -ExpectedWindow ([IntPtr]101)
 
-                Should -Invoke Wait-PAHotkeyKeysReleased -Times 1 -Exactly -ParameterFilter {
-                    $PrimaryVirtualKey -eq 122
-                }
+                Should -Invoke Wait-PAHotkeyKeysReleased -Times 0
                 Should -Invoke Start-Sleep -Times 0 -Exactly
-                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 -and $ExpectedWindow -eq [IntPtr]101 }
-                ($script:hotkeyInputOrder -join ',') | Should -Be 'wait:122,send'
+                Should -Invoke Send-PAPassword -Times 1 -Exactly -ParameterFilter { $TerminalWindow -eq [IntPtr]42 -and $ExpectedWindow -eq [IntPtr]101 -and $FromShortcut }
+                ($script:hotkeyInputOrder -join ',') | Should -Be 'send'
             }
             finally {
                 $password.Dispose()

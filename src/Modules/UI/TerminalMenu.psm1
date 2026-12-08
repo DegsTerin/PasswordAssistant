@@ -438,8 +438,8 @@ function ConvertFrom-PAConsoleKeyInfo {
     if ($keyName -match '^D([0-9])$') {
         $keyName = $Matches[1]
     }
-    elseif ($keyName -notmatch '^[A-Z]$|^F([1-9]|1[01])$') {
-        throw 'Supported shortcut keys are A-Z, 0-9, and F1-F11.'
+    elseif ($keyName -notmatch '^[A-Z]$|^F([1-9]|1[0-2])$') {
+        throw 'Supported shortcut keys are A-Z, 0-9, and F1-F12.'
     }
 
     $modifiers = [System.Collections.Generic.List[string]]::new()
@@ -474,7 +474,7 @@ function Read-PAHotkeyFromKeyboard {
     param()
 
     Write-Host 'Press the shortcut combination now.' -ForegroundColor Yellow
-    Write-Host 'Use Ctrl+Alt+Shift with A-Z, 0-9, or F1-F11.'
+    Write-Host 'Use Ctrl+Alt+Shift with A-Z, 0-9, or F1-F12.'
     Write-Host 'Press Backspace to remove the current shortcut, or Escape to cancel.'
     Write-Host ''
 
@@ -579,8 +579,6 @@ function Invoke-PACredentialHotkey {
     $stored = $null
     $lock = $null
     try {
-        $hotkeyDefinition = ConvertTo-PAHotkeyDefinition -Shortcut $CredentialRecord.Shortcut
-        Wait-PAHotkeyKeysReleased -PrimaryVirtualKey $hotkeyDefinition.VirtualKey
         if (Test-PAHotkeyStop) { $script:PAActionCancelled = $true; return }
         $lock = Open-PACredentialWriteLock
         $current = Get-PACredential | Where-Object Id -eq $CredentialRecord.Id | Select-Object -First 1
@@ -593,7 +591,7 @@ function Invoke-PACredentialHotkey {
             Write-Host 'The stored password is missing. Edit the credential to restore it.' -ForegroundColor Red
             return
         }
-        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow -TabReader $TabReader -ExpectedTab $ExpectedTab
+        Send-PAPassword -Password $stored.Password -TerminalWindow $TerminalWindow -ExpectedWindow $ExpectedWindow -TabReader $TabReader -ExpectedTab $ExpectedTab -FromShortcut
         Write-Host ("Password input completed for {0}." -f $CredentialRecord.Name) -ForegroundColor Green
     }
     catch {

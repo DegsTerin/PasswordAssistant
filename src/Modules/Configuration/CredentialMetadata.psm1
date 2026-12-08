@@ -75,11 +75,11 @@ function ConvertTo-PAHotkeyDefinition {
     if ($key -match '^[A-Z0-9]$') {
         $virtualKey = [uint32][char]$key[0]
     }
-    elseif ($key -match '^F([1-9]|1[01])$') {
+    elseif ($key -match '^F([1-9]|1[0-2])$') {
         $virtualKey = [uint32](0x70 + [int]$Matches[1] - 1)
     }
     else {
-        throw 'Supported keys are A-Z, 0-9, and F1-F11.'
+        throw 'Supported keys are A-Z, 0-9, and F1-F12.'
     }
 
     $canonicalModifiers = [System.Collections.Generic.List[string]]::new()
