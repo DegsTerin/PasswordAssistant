@@ -416,15 +416,15 @@ function Get-PATerminalTabReader {
         # Prove the selected tab belongs to our output stream, even if the user
         # switches tabs while activating shortcuts. Remove the transient marker.
         $marker = [guid]::NewGuid().ToString('N')
-        [Console]::Write($marker)
         try {
+            [Console]::Write("`e[?1049h`e[2J`e[H$marker")
             foreach ($attempt in 1..4) {
                 $reader = [PasswordAssistant.Input.WindowsTerminalTabs]::Bind($Window, $marker)
                 if ($null -ne $reader) { return $reader }
                 Start-Sleep -Milliseconds 50
             }
         }
-        finally { [Console]::Write("`r`e[2K") }
+        finally { [Console]::Write("`e[?1049l") }
     }
     catch { Write-Verbose 'Windows Terminal tab identification is unavailable.' }
     throw [PasswordAssistant.Input.PasswordFocusException]::new('Could not verify the assistant terminal. Keep its tab focused and try again.')

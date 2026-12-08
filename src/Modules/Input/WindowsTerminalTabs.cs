@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Automation;
 
 namespace PasswordAssistant.Input
@@ -51,8 +52,15 @@ namespace PasswordAssistant.Input
                 {
                     if (!focus.TryGetCurrentPattern(TextPattern.Pattern, out var text)) return null;
                     bool found = false;
+                    // The challenge is placed at the start of the alternate screen.
+                    // Some Terminal providers return a range even for an absent FindText
+                    // query. Verify the actual bounded text instead of trusting a hit.
                     foreach (var range in ((TextPattern)text).GetVisibleRanges())
-                        if (range.FindText(marker, false, false) != null) { found = true; break; }
+                        if (String.Equals(range.GetText(marker.Length), marker, StringComparison.Ordinal))
+                        {
+                            found = true;
+                            break;
+                        }
                     if (!found) return null;
                 }
 
@@ -100,9 +108,14 @@ namespace PasswordAssistant.Input
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetConsoleWindow();
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+
         public static Func<IntPtr, string> BindConsole(IntPtr window)
         {
             if (window == IntPtr.Zero || GetConsoleWindow() != window || GetForegroundWindow() != window) return null;
+            var className = new StringBuilder(64);
+            if (GetClassName(window, className, className.Capacity) == 0 || className.ToString() != "ConsoleWindowClass") return null;
             return candidate => candidate == window ? null : ExternalTarget(candidate);
         }
 
